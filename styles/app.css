@@ -548,63 +548,83 @@ html, body {
 .aura-swatch { width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; }
 .aura-name { font-size: 13px; font-weight: 800; }
 
-/* ==================== iOS 26 液态玻璃弹性滑动悬浮底栏 ==================== */
-.tab-bar {
+/* ==================== iOS 26 Apple Music 同款：连续液态玻璃跟手滑动底栏 ==================== */
+.dock-wrap {
   position: fixed;
   left: 50%;
   transform: translateX(-50%);
   bottom: calc(var(--safe-bottom) + 8px);
-  width: min(calc(100% - 28px), 420px);
-  height: 68px;
+  width: min(calc(100% - 28px), 426px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 40;
+}
+
+.dock-wrap.hidden { display: none; }
+
+.tab-pill-track {
+  position: relative;
+  flex: 1;
+  height: 64px;
   background: rgba(255, 255, 255, 0.56);
-  backdrop-filter: blur(34px) saturate(210%);
-  -webkit-backdrop-filter: blur(34px) saturate(210%);
-  border: 1px solid rgba(255, 255, 255, 0.82);
-  border-radius: 34px;
+  backdrop-filter: blur(36px) saturate(220%);
+  -webkit-backdrop-filter: blur(36px) saturate(220%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 32px;
   box-shadow: var(--shadow-dock);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   align-items: center;
-  z-index: 40;
-  padding: 0 8px;
-  overflow: visible;
+  padding: 0 5px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-body[data-theme="night"] .tab-bar {
-  background: rgba(34, 38, 48, 0.62);
-  border-color: rgba(255, 255, 255, 0.14);
+body[data-theme="night"] .tab-pill-track {
+  background: rgba(34, 38, 48, 0.64);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
-.tab-bar.hidden { display: none; }
-
-/* 真正可滑动、带高光折射与弹性拉伸的液态玻璃胶囊滑块 */
+/* 真正跟手拖拽、带折光高光与放大水滴效果的液态玻璃滑块 */
 .tab-glass-slider {
   position: absolute;
-  top: 7px;
-  left: 8px;
+  top: 5px;
+  left: 5px;
   height: 54px;
-  width: calc((100% - 16px) / 5);
+  width: calc((100% - 10px) / 4);
   border-radius: 27px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.56) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.96);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.56) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.98);
   box-shadow:
-    0 8px 20px rgba(24, 34, 58, 0.1),
-    inset 0 2px 3px rgba(255, 255, 255, 0.98),
-    inset 0 -2px 6px rgba(139, 123, 255, 0.12);
+    0 6px 18px rgba(24, 34, 58, 0.11),
+    inset 0 2px 3px rgba(255, 255, 255, 1),
+    inset 0 -2px 6px rgba(139, 123, 255, 0.14);
   pointer-events: none;
   z-index: 0;
-  transition: transform 0.46s cubic-bezier(0.32, 1.38, 0.48, 1);
+  transition: transform 0.42s cubic-bezier(0.32, 1.42, 0.46, 1), box-shadow 0.2s ease, background 0.2s ease;
   will-change: transform;
 }
 
 body[data-theme="night"] .tab-glass-slider {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%);
-  border-color: rgba(255, 255, 255, 0.24);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 100%);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.35);
 }
 
-.tab-glass-slider.gliding {
-  filter: drop-shadow(0 6px 14px rgba(139, 123, 255, 0.22));
+/* 手指按住拖动时的液态水滴放大折光态（Apple Music 同款） */
+.tab-glass-slider.dragging {
+  transition: none !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.28) 100%);
+  backdrop-filter: blur(10px) saturate(260%) brightness(1.06);
+  -webkit-backdrop-filter: blur(10px) saturate(260%) brightness(1.06);
+  border: 1.5px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    0 14px 30px rgba(24, 34, 58, 0.18),
+    0 0 0 1px rgba(139, 123, 255, 0.18),
+    inset 0 2px 6px rgba(255, 255, 255, 1),
+    inset 0 -3px 10px rgba(255, 159, 67, 0.2);
 }
 
 .tab-item {
@@ -622,32 +642,32 @@ body[data-theme="night"] .tab-glass-slider {
   font-weight: 800;
   cursor: pointer;
   height: 54px;
-  transition: color 0.22s ease, transform 0.2s cubic-bezier(.34,1.56,.64,1);
+  pointer-events: auto;
+  transition: color 0.18s ease, transform 0.22s cubic-bezier(.34,1.56,.64,1);
 }
 
-.tab-ico { width: 22px; height: 22px; transition: transform 0.28s cubic-bezier(.34,1.56,.64,1); }
+.tab-ico { width: 22px; height: 22px; transition: transform 0.24s cubic-bezier(.34,1.56,.64,1); }
 .tab-item.active { color: var(--ink); }
-.tab-item.active .tab-ico { transform: scale(1.12) translateY(-1px); color: var(--ink); }
-
-.tab-center-wrap { position: relative; z-index: 2; display: flex; justify-content: center; align-items: center; }
+.tab-item.active .tab-ico { transform: scale(1.13) translateY(-1px); color: var(--ink); }
 
 .tab-fab {
-  width: 50px;
-  height: 50px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.85);
   background: var(--black-cta);
   color: var(--card-solid);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 10px 22px rgba(17, 19, 24, 0.28);
+  flex-shrink: 0;
+  box-shadow: 0 14px 28px rgba(17, 19, 24, 0.24);
   cursor: pointer;
   transition: transform 0.18s cubic-bezier(.34,1.56,.64,1);
 }
 
 .tab-fab:active { transform: scale(0.88) rotate(90deg); }
-.tab-fab svg { width: 22px; height: 22px; }
+.tab-fab svg { width: 24px; height: 24px; }
 
 /* ==================== 底部抽屉 & 全屏跟练 ==================== */
 .sheet-mask {

@@ -1,64 +1,80 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <!-- 温润黑曜石炭黑渐变底 -->
-    <linearGradient id="bgObsidian" x1="0.12" y1="0" x2="0.88" y2="1">
-      <stop offset="0%" stop-color="#2B2622"/>
-      <stop offset="52%" stop-color="#1B1816"/>
-      <stop offset="100%" stop-color="#100E0D"/>
+    <!-- 清透亮白日光粉彩底（跟 App 首页画布完全统一） -->
+    <linearGradient id="bgLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="55%" stop-color="#F7F8FE"/>
+      <stop offset="100%" stop-color="#EEF3FF"/>
     </linearGradient>
 
-    <!-- 中心暖金日光弥散晕 -->
-    <radialGradient id="solarAura" cx="0.5" cy="0.46" r="0.52">
-      <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.34"/>
-      <stop offset="48%" stop-color="#F97316" stop-opacity="0.14"/>
-      <stop offset="100%" stop-color="#100E0D" stop-opacity="0"/>
+    <radialGradient id="topGlow" cx="0.25" cy="0.18" r="0.65">
+      <stop offset="0%" stop-color="#FFE8A3" stop-opacity="0.55"/>
+      <stop offset="55%" stop-color="#FFD1DC" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
     </radialGradient>
 
-    <!-- 240° 暖金发光能量弧 -->
-    <linearGradient id="arcGold" x1="0.1" y1="0.9" x2="0.9" y2="0.1">
-      <stop offset="0%" stop-color="#FEF08A"/>
-      <stop offset="45%" stop-color="#F59E0B"/>
-      <stop offset="100%" stop-color="#EA580C"/>
+    <radialGradient id="botGlow" cx="0.82" cy="0.85" r="0.6">
+      <stop offset="0%" stop-color="#C7D2FE" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Grow 标志性彩虹渐变环 -->
+    <linearGradient id="rainbowRing" x1="0.08" y1="0.85" x2="0.92" y2="0.15">
+      <stop offset="0%" stop-color="#FFE066"/>
+      <stop offset="30%" stop-color="#FF9F43"/>
+      <stop offset="62%" stop-color="#FF6B9D"/>
+      <stop offset="100%" stop-color="#7C6BFF"/>
     </linearGradient>
 
-    <!-- 中心液态小太阳（Grow Perfect Day × ISHO 暖阳） -->
-    <radialGradient id="sunSphere" cx="0.36" cy="0.32" r="0.68">
-      <stop offset="0%" stop-color="#FFFBEB"/>
-      <stop offset="35%" stop-color="#FDE047"/>
-      <stop offset="78%" stop-color="#F59E0B"/>
-      <stop offset="100%" stop-color="#C2410C"/>
+    <!-- 中心小太阳宝宝 -->
+    <radialGradient id="sunFace" cx="0.36" cy="0.3" r="0.72">
+      <stop offset="0%" stop-color="#FFF7B2"/>
+      <stop offset="55%" stop-color="#FFD24C"/>
+      <stop offset="100%" stop-color="#FF9F1C"/>
     </radialGradient>
 
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="24"/>
+    <filter id="ringShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#7C6BFF" flood-opacity="0.22"/>
     </filter>
-    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#000000" flood-opacity="0.52"/>
+    <filter id="buddyShadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#FF9F1C" flood-opacity="0.28"/>
     </filter>
   </defs>
 
-  <rect width="1024" height="1024" fill="url(#bgObsidian)"/>
-  <rect width="1024" height="1024" fill="url(#solarAura)"/>
+  <rect width="1024" height="1024" fill="url(#bgLight)"/>
+  <rect width="1024" height="1024" fill="url(#topGlow)"/>
+  <rect width="1024" height="1024" fill="url(#botGlow)"/>
 
-  <!-- 极细磨砂底环 -->
-  <circle cx="512" cy="524" r="304" fill="none" stroke="#FFFBEB" stroke-opacity="0.09" stroke-width="56"/>
+  <!-- 浅灰柔润底环 -->
+  <circle cx="512" cy="524" r="326" fill="none" stroke="#E5E9F5" stroke-width="64"/>
 
-  <!-- 暖金能量弧发光底影 -->
-  <path d="M 248 676 A 304 304 0 1 1 776 676"
-        fill="none" stroke="#F59E0B" stroke-opacity="0.34" stroke-width="64" stroke-linecap="round" filter="url(#glow)"/>
-
-  <!-- 240° 雕塑感暖金能量弧 -->
-  <g filter="url(#shadow)">
-    <path d="M 248 676 A 304 304 0 1 1 776 676"
-          fill="none" stroke="url(#arcGold)" stroke-width="56" stroke-linecap="round"/>
-    <!-- 弧面液态玻璃高光线 -->
-    <path d="M 326 286 A 318 318 0 0 1 698 286"
-          fill="none" stroke="#FFFBEB" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
+  <!-- 285° 彩虹发光能量环 -->
+  <g filter="url(#ringShadow)">
+    <path d="M 278 752 A 326 326 0 1 1 746 752"
+          fill="none" stroke="url(#rainbowRing)" stroke-width="64" stroke-linecap="round"/>
+    <!-- 顶部液态玻璃高光 -->
+    <path d="M 326 266 A 340 340 0 0 1 698 266"
+          fill="none" stroke="#FFFFFF" stroke-opacity="0.58" stroke-width="8" stroke-linecap="round"/>
   </g>
 
-  <!-- 中心温润小太阳（象征饱满精力与无痛自律） -->
-  <circle cx="512" cy="524" r="146" fill="#F59E0B" opacity="0.28" filter="url(#glow)"/>
-  <circle cx="512" cy="524" r="118" fill="url(#sunSphere)" filter="url(#shadow)"/>
-  <!-- 太阳顶部细腻高光反射 -->
-  <ellipse cx="472" cy="472" rx="44" ry="26" transform="rotate(-28 472 472)" fill="#FFFFFF" opacity="0.48"/>
+  <!-- 中心可爱小太阳嫩芽萌宠 -->
+  <g filter="url(#buddyShadow)">
+    <!-- 头顶小嫩芽 -->
+    <path d="M 512 318 Q 524 238 604 252 Q 588 326 512 332" fill="#4ADE80" stroke="#16A34A" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M 512 318 Q 474 252 418 274 Q 440 332 512 332" fill="#86EFAC" stroke="#16A34A" stroke-width="10" stroke-linejoin="round"/>
+    <!-- 圆润太阳脸 -->
+    <circle cx="512" cy="534" r="204" fill="url(#sunFace)"/>
+    <!-- 顶部水润高光 -->
+    <ellipse cx="440" cy="426" rx="68" ry="36" transform="rotate(-24 440 426)" fill="#FFFFFF" opacity="0.55"/>
+    <!-- 粉嫩腮红 -->
+    <ellipse cx="394" cy="548" rx="36" ry="22" fill="#FF8FA3" opacity="0.72"/>
+    <ellipse cx="630" cy="548" rx="36" ry="22" fill="#FF8FA3" opacity="0.72"/>
+    <!-- 闪亮大眼睛 -->
+    <circle cx="438" cy="498" r="25" fill="#3D2310"/>
+    <circle cx="448" cy="488" r="9" fill="#FFFFFF"/>
+    <circle cx="586" cy="498" r="25" fill="#3D2310"/>
+    <circle cx="596" cy="488" r="9" fill="#FFFFFF"/>
+    <!-- 治愈微笑 -->
+    <path d="M 464 548 Q 512 596 560 548" fill="none" stroke="#5A3310" stroke-width="20" stroke-linecap="round"/>
+  </g>
 </svg>

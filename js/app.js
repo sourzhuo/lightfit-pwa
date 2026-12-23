@@ -93,28 +93,20 @@ function updateBackground() {
   }
 }
 
-const TAB_TO_SLOT = { today: 0, plan: 1, growth: 3, profile: 4 };
+const TAB_ORDER = ['today', 'plan', 'growth', 'profile'];
+const TAB_TO_SLOT = { today: 0, plan: 1, growth: 2, profile: 3 };
 let lastSliderSlot = 0;
 
 function moveGlassSlider(slot, animate = true) {
   const slider = document.getElementById('tabGlassSlider');
   if (!slider) return;
-  const dist = Math.abs(slot - lastSliderSlot);
+  slider.classList.remove('dragging');
   if (!animate) {
     slider.style.transition = 'none';
-    slider.style.transform = `translateX(${slot * 100}%)`;
+    slider.style.transform = `translateX(${slot * 100}%) scale(1)`;
     requestAnimationFrame(() => { slider.style.transition = ''; });
-  } else if (dist > 0) {
-    // 液态玻璃弹性拉伸滑行效果（滑行中段轻微横向拉伸，落位回弹）
-    slider.classList.add('gliding');
-    const mid = (lastSliderSlot + slot) / 2;
-    slider.style.transform = `translateX(${mid * 100}%) scaleX(${1 + Math.min(0.22, dist * 0.08)}) scaleY(0.92)`;
-    setTimeout(() => {
-      slider.style.transform = `translateX(${slot * 100}%) scaleX(1) scaleY(1)`;
-      setTimeout(() => slider.classList.remove('gliding'), 260);
-    }, 95);
   } else {
-    slider.style.transform = `translateX(${slot * 100}%)`;
+    slider.style.transform = `translateX(${slot * 100}%) scale(1)`;
   }
   lastSliderSlot = slot;
 }
@@ -1354,24 +1346,124 @@ document.addEventListener('change', async (e) => {
   }
 });
 
-// 底部导航切换（触发液态玻璃弹性滑动胶囊）
-document.getElementById('tabBar').addEventListener('click', (e) => {
-  const tabBtn = e.target.closest('.tab-item');
-  if (tabBtn) {
-    ui.tab = tabBtn.dataset.tab;
-    updateTabBar(true);
+// 底部导航：iOS 26 Apple Music 同款「液态玻璃跟手拖拽滑动 + 点按弹性切换」
+function switchToTab(tabName, animate = true) {
+  if (ui.tab !== tabName) {
+    ui.tab = tabName;
     const root = document.getElementById('appRoot');
     if (ui.tab === 'today') root.innerHTML = renderToday();
     else if (ui.tab === 'plan') root.innerHTML = renderPlan();
     else if (ui.tab === 'growth') root.innerHTML = renderGrowth();
     else if (ui.tab === 'profile') root.innerHTML = renderProfile();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    return;
   }
-  if (e.target.closest('#btnOpenQuickLog')) {
+  updateTabBar(animate);
+}
+
+(function initLiquidGlassScrubbing() {
+  const track = document.getElementById('tabTrack');
+  const slider = document.getElementById('tabGlassSlider');
+  if (!track || !slider) return;
+
+  let isDown = false;
+  let hasDragged = false;
+  let startX = 0;
+  let activeSlot = 0;
+
+  function calcSlotAndPx(clientX) {
+    const rect = track.getBoundingClientRect();
+    const pad = 5;
+    const innerW = rect.width - pad * 2;
+    const slotW = innerW / 4;
+    // 滑块中心紧跟手指，两端带柔和橡皮筋阻尼
+    let rawLeft = clientX - rect.left - pad - slotW / 2;
+    const maxLeft = slotW * 3;
+    if (rawLeft < 0) rawLeft = rawLeft * 0.25;
+    if (rawLeft > maxLeft) rawLeft = maxLeft + (rawLeft - maxLeft) * 0.25;
+    const slot = Math.max(0, Math.min(3, Math.floor((clientX - rect.left - pad) / slotW)));
+    return { rawLeft, slot };
+  }
+
+  function highlightSlot(slot) {
+    document.querySelectorAll('#tabTrack .tab-item').forEach((btn, idx) => {
+      btn.classList.toggle('active', idx === slot);
+    });
+  }
+
+  function onStart(clientX) {
+    isDown = true;
+    hasDragged = false;
+    startX = clientX;
+    activeSlot = TAB_TO_SLOT[ui.tab] ?? 0;
+  }
+
+  function onMove(clientX) {
+    if (!isDown) return;
+    if (!hasDragged && Math.abs(clientX - startX) > 6) {
+      hasDragged = true;
+      slider.classList.add('dragging');
+    }
+    if (!hasDragged) return;
+
+    const { rawLeft, slot } = calcSlotAndPx(clientX);
+    // 液态玻璃水滴放大 + 跟手实时位移
+    slider.style.transform = `translate3d(${rawLeft}px, 0, 0) scale(1.13, 1.15)`;
+    if (slot !== activeSlot) {
+      activeSlot = slot;
+      highlightSlot(slot);
+      if (navigator.vibrate) navigator.vibrate(8);
+      // 滑动经过即实时切换页面，体验媲美原生 Apple Music
+      const nextTab = TAB_ORDER[slot];
+      if (nextTab && nextTab !== ui.tab) {
+        ui.tab = nextTab;
+        const root = document.getElementById('appRoot');
+        if (ui.tab === 'today') root.innerHTML = renderToday();
+        else if (ui.tab === 'plan') root.innerHTML = renderPlan();
+        else if (ui.tab === 'growth') root.innerHTML = renderGrowth();
+        else if (ui.tab === 'profile') root.innerHTML = renderProfile();
+      }
+    }
+  }
+
+  function onEnd() {
+    if (!isDown) return;
+    isDown = false;
+    if (hasDragged) {
+      slider.classList.remove('dragging');
+      moveGlassSlider(activeSlot, true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setTimeout(() => { hasDragged = false; }, 50);
+    }
+  }
+
+  // 同时支持 iPhone 触摸滑动 & 电脑鼠标拖拽
+  track.addEventListener('touchstart', (e) => {
+    if (e.touches[0]) onStart(e.touches[0].clientX);
+  }, { passive: true });
+  track.addEventListener('touchmove', (e) => {
+    if (e.touches[0]) {
+      onMove(e.touches[0].clientX);
+      if (hasDragged) e.preventDefault();
+    }
+  }, { passive: false });
+  track.addEventListener('touchend', onEnd);
+  track.addEventListener('touchcancel', onEnd);
+
+  track.addEventListener('mousedown', (e) => onStart(e.clientX));
+  window.addEventListener('mousemove', (e) => onMove(e.clientX));
+  window.addEventListener('mouseup', onEnd);
+
+  // 点按切换依然顺滑
+  track.addEventListener('click', (e) => {
+    if (hasDragged) return;
+    const tabBtn = e.target.closest('.tab-item');
+    if (tabBtn) switchToTab(tabBtn.dataset.tab, true);
+  });
+
+  document.getElementById('btnOpenQuickLog')?.addEventListener('click', () => {
     openQuickLogModal('diet');
-  }
-});
+  });
+})();
 
 // 注册 Service Worker
 if ('serviceWorker' in navigator) {
