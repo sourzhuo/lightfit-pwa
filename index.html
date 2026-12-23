@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>轻衡 · 饮食与训练</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="轻衡" />
+  <meta name="theme-color" content="#E8F1EC" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./assets/icon-192.png" />
+  <link rel="stylesheet" href="./styles/app.css" />
+</head>
+<body>
+  <!-- 全屏风景壁纸 + 柔和透亮雾层 -->
+  <div class="bg-stage">
+    <img id="appBgImg" class="app-bg" src="./assets/bg-atmosphere.jpg" alt="" />
+    <div class="app-bg-veil"></div>
+  </div>
+
+  <!-- 主内容区 -->
+  <main id="appRoot" class="app-root"></main>
+
+  <!-- 底部居中悬浮液态玻璃导航栏 -->
+  <nav id="tabBar" class="tab-bar" aria-label="主导航">
+    <button class="tab-item active" data-tab="today">
+      <img src="./assets/icons/tab-today-active.svg" data-active="./assets/icons/tab-today-active.svg" data-idle="./assets/icons/tab-today.svg" alt="" />
+      <span>今日</span>
+    </button>
+    <button class="tab-item" data-tab="plan">
+      <img src="./assets/icons/tab-plan.svg" data-active="./assets/icons/tab-plan-active.svg" data-idle="./assets/icons/tab-plan.svg" alt="" />
+      <span>计划</span>
+    </button>
+    <div class="tab-center-wrap">
+      <button id="btnOpenQuickLog" class="tab-fab" aria-label="记录一笔">
+        <img src="./assets/icons/plus-white.svg" alt="" />
+      </button>
+    </div>
+    <button class="tab-item" data-tab="growth">
+      <img src="./assets/icons/tab-growth.svg" data-active="./assets/icons/tab-growth-active.svg" data-idle="./assets/icons/tab-growth.svg" alt="" />
+      <span>成长</span>
+    </button>
+    <button class="tab-item" data-tab="profile">
+      <img src="./assets/icons/tab-profile.svg" data-active="./assets/icons/tab-profile-active.svg" data-idle="./assets/icons/tab-profile.svg" alt="" />
+      <span>我的</span>
+    </button>
+  </nav>
+
+  <!-- 弹层容器 -->
+  <div id="modalHost"></div>
+
+  <!-- 轻提示 Toast -->
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
