@@ -152,3 +152,60 @@ function fallbackFoodEstimate(text) {
   }
   return { ok: true, name: t || '自定义餐食', cal: 420, p: 22, c: 48, f: 14 };
 }
+
+/**
+ * 结合用户真实身高、体重、性别、年龄，调用 DeepSeek 精准估算运动消耗（kcal）
+ */
+export async function estimateSportWithAI(sportDesc, profile = {}) {
+  const apiKey = await getDeepSeekKey();
+  const genderText = profile.gender === 'female' ? '女' : '男';
+  const weight = Number(profile.weightKg) || 68;
+  const height = Number(profile.heightCm) || 170;
+  const age = Number(profile.age) || 28;
+
+  if (!apiKey) {
+    return { ok: false, reason: '未配置 AI 密钥' };
+  }
+
+  const prompt = `你是专业运动生理学与体能教练。请结合该用户的身体数据，按照国际运动代谢当量(MET)科学估算本次运动的净消耗热量（kcal）：
+用户：${genderText}，${age}岁，身高${height}cm，体重${weight}kg。
+运动内容：${sportDesc}。
+严格只输出一个JSON对象：{"label":"简洁运动名称(12字内)","cal":整数千卡,"tip":"一句极简依据(18字内，含MET或强度)"}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+
+  try {
+    const res = await fetch(DEEPSEEK_URL, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: DEEPSEEK_MODEL,
+        max_tokens: 600,
+        response_format: { type: 'json_object' },
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    clearTimeout(timer);
+    if (!res.ok) return { ok: false, reason: `AI 估算繁忙 (${res.status})` };
+    const json = await res.json();
+    const parsed = extractJson(json?.choices?.[0]?.message?.content || '');
+    if (parsed && Number(parsed.cal) > 0) {
+      return {
+        ok: true,
+        label: String(parsed.label || sportDesc).slice(0, 20),
+        cal: Math.round(Number(parsed.cal)),
+        tip: String(parsed.tip || `${height}cm · ${weight}kg 估算`)
+      };
+    }
+    return { ok: false, reason: '未能解析 AI 估算结果' };
+  } catch (e) {
+    clearTimeout(timer);
+    return { ok: false, reason: '网络较慢，已使用公式估算' };
+  }
+}
+

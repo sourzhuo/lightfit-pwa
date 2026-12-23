@@ -13,7 +13,7 @@ import {
   updateProfile, addFoodLog, removeFoodLog, addBurnCal, setMyNote,
   syncToCloud, fetchPartnerFromCloud, getCachedPartner, saveDeepSeekKeyLocal
 } from './store.js';
-import { compressImageFile, recognizeFoodPhoto, estimateFoodText } from './ai.js';
+import { compressImageFile, recognizeFoodPhoto, estimateFoodText, estimateSportWithAI } from './ai.js';
 import { mascotSunBuddy, mascotWorkout, mascotDiet, mascotCouple, mascotSwim, mascotStar } from './mascots.js';
 
 const ui = {
@@ -26,6 +26,7 @@ const ui = {
   draftFood: null, // { name, cal, p, c, f, thumb, oilOffset, statusMsg }
   customSportName: '',
   customSportMin: 30,
+  draftSport: null, // { label, cal, tip }
   swimStroke: 'breast',
   swimMode: 'time', // 'time' | 'distance'
   swimVal: 45,
@@ -571,6 +572,7 @@ function renderProfile() {
 function openQuickLogModal(tab = 'diet') {
   ui.quickLogTab = tab;
   ui.draftFood = null;
+  ui.draftSport = null;
   document.getElementById('tabBar').classList.add('hidden');
   renderQuickLogModal();
 }
@@ -651,23 +653,38 @@ function renderQuickLogModal() {
             `).join('')}
           </div>
         ` : `
-          <!-- 自定义运动放在最上面 -->
+          <!-- 自定义运动放在最上面（支持 AI 结合身高体重精准估算） -->
           <div class="sport-box">
-            <div style="font-size:14px;font-weight:700;margin-bottom:10px;">自定义运动消耗</div>
-            <div class="inline-row" style="margin-bottom:8px;">
-              <input class="input" id="customSportName" value="${esc(ui.customSportName)}" placeholder="如 羽毛球、跳绳、爬山" />
-              <input class="input" id="customSportMin" type="number" value="${ui.customSportMin}" style="width:82px;text-align:center;" />
-              <span style="font-size:13px;color:var(--ink-2);flex-shrink:0;">分钟</span>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <span style="font-size:14px;font-weight:800;">自定义运动消耗</span>
+              <span style="font-size:11px;color:var(--ink-3);font-weight:700;">按 ${s.profile?.heightCm || 175}cm · ${w}kg</span>
             </div>
-            <button class="btn btn-primary btn-full" data-action="addCustomSport">
-              记入消耗${customKcal > 0 ? `（约 +${customKcal} kcal）` : ''}
+            <div class="inline-row" style="margin-bottom:10px;">
+              <input class="input" id="customSportName" value="${esc(ui.customSportName)}" placeholder="如 羽毛球、跳绳、坡度10快走" />
+              <input class="input" id="customSportMin" type="number" value="${ui.customSportMin}" style="width:78px;text-align:center;" />
+              <span style="font-size:13px;color:var(--ink-2);flex-shrink:0;">分</span>
+            </div>
+            <button class="btn btn-primary btn-full" data-action="aiEstimateSport">
+              ✨ AI 结合身高体重算消耗${customKcal > 0 ? `（约 +${customKcal}）` : ''}
             </button>
+
+            ${ui.draftSport ? `
+              <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--hairline);">
+                <div style="font-size:12px;color:#D97706;font-weight:700;margin-bottom:8px;">✨ ${esc(ui.draftSport.tip)}</div>
+                <div class="inline-row" style="margin-bottom:8px;">
+                  <input class="input" id="draftSportLabel" value="${esc(ui.draftSport.label)}" />
+                  <input class="input" id="draftSportCal" type="number" value="${ui.draftSport.cal}" style="width:94px;text-align:center;font-weight:800;" />
+                  <span style="font-size:12px;color:var(--ink-3);flex-shrink:0;">kcal</span>
+                </div>
+                <button class="btn btn-primary btn-full" data-action="confirmDraftSport">确认记入运动消耗</button>
+              </div>
+            ` : ''}
           </div>
 
           <!-- 游泳专属计算器 -->
           <div class="sport-box swim">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:14px;font-weight:700;">🏊‍♀️ 游泳消耗估算</span>
+              <span style="font-size:14px;font-weight:800;">🏊‍♀️ 游泳消耗</span>
               <div class="segmented">
                 <button class="seg-item ${ui.swimMode === 'time' ? 'active' : ''}" data-action="swimMode" data-mode="time">按时间</button>
                 <button class="seg-item ${ui.swimMode === 'distance' ? 'active' : ''}" data-action="swimMode" data-mode="distance">按距离</button>
@@ -678,10 +695,11 @@ function renderQuickLogModal() {
                 <button class="chip ${ui.swimStroke === st.id ? 'active' : ''}" style="padding:6px 12px;font-size:12px;" data-action="swimStroke" data-id="${st.id}">${st.name}</button>
               `).join('')}
             </div>
-            <div class="inline-row">
+            <div class="inline-row" style="margin-bottom:0;">
               <input class="input" id="swimValInput" type="number" value="${ui.swimVal}" />
               <span style="font-size:13px;color:var(--ink-2);flex-shrink:0;">${ui.swimMode === 'time' ? '分钟' : '米'}</span>
-              <button class="btn btn-primary" data-action="addSwim" style="flex-shrink:0;">+${swimKcal} kcal</button>
+              <button class="btn btn-sun" data-action="aiEstimateSwim" style="flex-shrink:0;">AI算</button>
+              <button class="btn btn-primary" data-action="addSwim" style="flex-shrink:0;">+${swimKcal}</button>
             </div>
           </div>
 
@@ -1071,13 +1089,43 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  if (act === 'addCustomSport') {
+  if (act === 'aiEstimateSport') {
     const name = document.getElementById('customSportName')?.value?.trim();
     const mins = Number(document.getElementById('customSportMin')?.value) || 0;
-    if (!name || mins <= 0) return showToast('请输入运动名称和时长');
-    const kcal = estimateSportKcal(name, mins, s.profile?.weightKg || 68);
-    addBurnCal(kcal, `${name} ${mins}分钟`);
-    showToast(`已记入 ${name} +${kcal} kcal`);
+    if (!name || mins <= 0) return showToast('先输入运动名称和时长');
+    ui.customSportName = name;
+    ui.customSportMin = mins;
+    showToast('AI 结合你的身高体重计算中...');
+    const res = await estimateSportWithAI(`${name} ${mins}分钟`, s.profile);
+    if (res.ok) {
+      ui.draftSport = res;
+    } else {
+      const kcal = estimateSportKcal(name, mins, s.profile?.weightKg || 68);
+      ui.draftSport = { label: `${name} ${mins}分钟`, cal: kcal, tip: `${res.reason}（可手动微调）` };
+    }
+    return renderQuickLogModal();
+  }
+
+  if (act === 'aiEstimateSwim') {
+    const val = Number(document.getElementById('swimValInput')?.value) || ui.swimVal;
+    const stroke = SWIM_STROKES.find((x) => x.id === ui.swimStroke) || SWIM_STROKES[0];
+    const unit = ui.swimMode === 'time' ? `${val}分钟` : `${val}米`;
+    showToast('AI 结合身高体重精算游泳消耗...');
+    const res = await estimateSportWithAI(`游泳（${stroke.name} ${unit}）`, s.profile);
+    if (res.ok) {
+      ui.draftSport = res;
+    } else {
+      const kcal = calcSwimKcal(ui.swimStroke, ui.swimMode, val, s.profile?.weightKg || 65);
+      ui.draftSport = { label: `${stroke.name} ${unit}`, cal: kcal, tip: `${res.reason}（可微调）` };
+    }
+    return renderQuickLogModal();
+  }
+
+  if (act === 'confirmDraftSport') {
+    const label = document.getElementById('draftSportLabel')?.value?.trim() || ui.draftSport?.label || '运动';
+    const cal = Math.max(1, Math.round(Number(document.getElementById('draftSportCal')?.value) || ui.draftSport?.cal || 0));
+    addBurnCal(cal, label);
+    showToast(`已记入 ${label} +${cal} kcal`);
     return closeModal();
   }
 
@@ -1275,24 +1323,24 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'customSportName') {
     ui.customSportName = e.target.value;
-    const btn = document.querySelector('[data-action="addCustomSport"]');
+    const btn = document.querySelector('[data-action="aiEstimateSport"]');
     if (btn) {
       const k = ui.customSportName.trim() ? estimateSportKcal(ui.customSportName, ui.customSportMin, getState().profile?.weightKg || 68) : 0;
-      btn.textContent = `记入消耗${k > 0 ? `（约 +${k} kcal）` : ''}`;
+      btn.textContent = `✨ AI 结合身高体重算消耗${k > 0 ? `（约 +${k}）` : ''}`;
     }
   } else if (e.target.id === 'customSportMin') {
     ui.customSportMin = Number(e.target.value) || 0;
-    const btn = document.querySelector('[data-action="addCustomSport"]');
+    const btn = document.querySelector('[data-action="aiEstimateSport"]');
     if (btn) {
       const k = ui.customSportName.trim() ? estimateSportKcal(ui.customSportName, ui.customSportMin, getState().profile?.weightKg || 68) : 0;
-      btn.textContent = `记入消耗${k > 0 ? `（约 +${k} kcal）` : ''}`;
+      btn.textContent = `✨ AI 结合身高体重算消耗${k > 0 ? `（约 +${k}）` : ''}`;
     }
   } else if (e.target.id === 'swimValInput') {
     ui.swimVal = Number(e.target.value) || 0;
     const btn = document.querySelector('[data-action="addSwim"]');
     if (btn) {
       const k = calcSwimKcal(ui.swimStroke, ui.swimMode, ui.swimVal, getState().profile?.weightKg || 65);
-      btn.textContent = `+${k} kcal`;
+      btn.textContent = `+${k}`;
     }
   }
 });
