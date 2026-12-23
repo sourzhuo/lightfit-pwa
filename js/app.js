@@ -14,6 +14,7 @@ import {
   syncToCloud, fetchPartnerFromCloud, getCachedPartner, saveDeepSeekKeyLocal
 } from './store.js';
 import { compressImageFile, recognizeFoodPhoto, estimateFoodText } from './ai.js';
+import { mascotSunBuddy, mascotWorkout, mascotDiet, mascotCouple, mascotSwim, mascotStar } from './mascots.js';
 
 const ui = {
   tab: 'today',
@@ -88,14 +89,58 @@ function updateBackground() {
   document.body.dataset.theme = theme.id;
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.content = theme.id === 'night' ? '#121110' : theme.id === 'sage' ? '#F2F5F2' : '#F7F4EE';
+    meta.content = theme.id === 'night' ? '#111318' : theme.id === 'isho' ? '#F8F5EE' : '#F4F6FB';
   }
 }
 
-function updateTabBar() {
+const TAB_TO_SLOT = { today: 0, plan: 1, growth: 3, profile: 4 };
+let lastSliderSlot = 0;
+
+function moveGlassSlider(slot, animate = true) {
+  const slider = document.getElementById('tabGlassSlider');
+  if (!slider) return;
+  const dist = Math.abs(slot - lastSliderSlot);
+  if (!animate) {
+    slider.style.transition = 'none';
+    slider.style.transform = `translateX(${slot * 100}%)`;
+    requestAnimationFrame(() => { slider.style.transition = ''; });
+  } else if (dist > 0) {
+    // 液态玻璃弹性拉伸滑行效果（滑行中段轻微横向拉伸，落位回弹）
+    slider.classList.add('gliding');
+    const mid = (lastSliderSlot + slot) / 2;
+    slider.style.transform = `translateX(${mid * 100}%) scaleX(${1 + Math.min(0.22, dist * 0.08)}) scaleY(0.92)`;
+    setTimeout(() => {
+      slider.style.transform = `translateX(${slot * 100}%) scaleX(1) scaleY(1)`;
+      setTimeout(() => slider.classList.remove('gliding'), 260);
+    }, 95);
+  } else {
+    slider.style.transform = `translateX(${slot * 100}%)`;
+  }
+  lastSliderSlot = slot;
+}
+
+function spawnBurst(x, y, symbols = ['☀️', '✨', '💛', '🎉']) {
+  for (let i = 0; i < 8; i++) {
+    const el = document.createElement('div');
+    el.className = 'burst-particle';
+    el.textContent = symbols[i % symbols.length];
+    const angle = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.4;
+    const dist = 48 + Math.random() * 44;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+    el.style.setProperty('--dy', `${Math.sin(angle) * dist - 22}px`);
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 950);
+  }
+}
+
+function updateTabBar(animate = false) {
   document.querySelectorAll('.tab-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === ui.tab);
   });
+  const slot = TAB_TO_SLOT[ui.tab] ?? 0;
+  moveGlassSlider(slot, animate);
 }
 
 function render() {
@@ -108,169 +153,152 @@ function render() {
   else if (ui.tab === 'profile') root.innerHTML = renderProfile();
 }
 
-/* ==================== 1. 今日页 ==================== */
+/* ==================== 1. 今日页（Grow 彩虹环 + 萌宠 Bento + 少字多图） ==================== */
 function renderToday() {
   const s = getState();
   const summary = getTodaySummary();
   const todayWorkout = s.todayWorkoutKey ? s.workoutTemplates[s.todayWorkoutKey] : null;
+  const todayIdx = getTodayPlanIndex();
   const dow = getTodayDowLabel();
-  const shortTitle = todayWorkout ? todayWorkout.title.split(' · ')[0] : '休息日';
-
-  let dateLabel = `${dow} · ${todayWorkout ? todayWorkout.title : '主动恢复休息日'}`;
-  if (s.dayMode === 'weekend') dateLabel = `${dow} · ${todayWorkout ? shortTitle + ' · ' : ''}周末弹性模式`;
-  else if (s.workoutStatus === 'rest' || !todayWorkout) dateLabel = `${dow} · 主动恢复休息日`;
-  else if (s.workoutStatus === 'postponed') dateLabel = `${dow} · 弹性休息日`;
-  else if (s.workoutStatus === 'done') dateLabel = `${dow} · ${shortTitle}已完成`;
-  else if (s.isCarriedOver) dateLabel = `${dow} · ${shortTitle}（顺延自昨日）`;
 
   const totalBudget = Math.max(1, summary.targetCal + summary.burnCal);
-  const ratio = Math.min(1, Math.max(0.03, summary.eatenCal / totalBudget));
-  // 240° 开放式高精 SVG 能量仪表盘（ISHO × Grow 风格）
-  const arcLen = 402; // r=96, 240deg arc length ≈ 402.1
+  const ratio = Math.min(1, Math.max(0.05, summary.eatenCal / totalBudget));
+  // 280° 彩虹圆环（r=88, 周长 ≈ 552.9, 280° ≈ 430）
+  const arcLen = 430;
   const dashOffset = (arcLen * (1 - ratio)).toFixed(1);
-
-  // 计算今日轻衡分（类似 ISHO 精力分 / Grow 金色小太阳）
-  let balanceScore = 72;
-  if (summary.eatenCal > 0 && !summary.isOver) balanceScore += 12;
-  if (summary.proteinPct >= 65) balanceScore += 8;
-  if (summary.burnCal > 0 || s.workoutStatus === 'done') balanceScore += 8;
-  if (summary.isOver) balanceScore = Math.max(58, balanceScore - 14);
-  balanceScore = Math.min(100, balanceScore);
+  const mood = summary.isOver ? 'over' : (summary.burnCal > 0 || s.workoutStatus === 'done') ? 'energetic' : 'happy';
 
   const partner = getCachedPartner();
   const roleCfg = ROLES[getRole()] || ROLES.husband;
-  const partnerChar = partner?.name ? partner.name.slice(0, 1) : '♡';
-  const partnerStatus = partner
+  const partnerSub = partner
     ? (partner.note ? `「${partner.note}」` : partner.statusText)
-    : '点此查看今日动态';
+    : '点此互看今日动态';
 
   const recList = RECOMMENDED_MEALS[ui.recTab] || [];
+  const isRest = s.workoutStatus === 'rest' || s.workoutStatus === 'postponed' || !todayWorkout;
+  const workoutShort = isRest ? '休息日' : todayWorkout.title.split(' · ')[0];
 
   return `
-    <div class="greet-row">
-      <div>
-        <div class="greet-eyebrow">${esc(dateLabel)}</div>
-        <div class="greet-title">${getGreeting()}</div>
-      </div>
-      <div class="segmented">
-        <button class="seg-item ${s.dayMode === 'workday' ? 'active' : ''}" data-action="setDayMode" data-mode="workday">工作日</button>
-        <button class="seg-item ${s.dayMode === 'weekend' ? 'active' : ''}" data-action="setDayMode" data-mode="weekend">周末</button>
+    <!-- 顶部极简标题 + 工作日/周末切换 -->
+    <div class="top-bar">
+      <div class="top-title">今天 · ${dow}</div>
+      <div class="mode-pill">
+        <button class="${s.dayMode === 'workday' ? 'active' : ''}" data-action="setDayMode" data-mode="workday">工作日</button>
+        <button class="${s.dayMode === 'weekend' ? 'active' : ''}" data-action="setDayMode" data-mode="weekend">周末</button>
       </div>
     </div>
 
-    <!-- Grow 风格：双人关怀陪伴卡片 -->
-    <div class="partner-card">
-      <div class="pc-left" data-action="openPartner">
-        <div class="pc-avatar">
-          ${esc(partnerChar)}
-          ${partner?.isToday ? '<span class="pc-dot"></span>' : ''}
-        </div>
-        <div class="pc-info">
-          <div class="pc-name">
-            <span>${esc(partner?.name || roleCfg.partnerLabel)}</span>
-            <span class="pc-time">${partner?.isToday ? (partner.syncTime || '在线') : '未打卡'}</span>
+    <!-- Grow 标志性 7 日迷你打卡圆环条 -->
+    <div class="week-mini-strip anim-in">
+      ${s.weekPlan.map((d, idx) => `
+        <div class="wm-day ${idx === todayIdx ? 'today' : ''}">
+          <span>${d.dow}</span>
+          <div class="wm-ring">
+            ${idx === todayIdx ? `<div class="wm-ring-in">${d.type}</div>` : `<span>${d.type}</span>`}
           </div>
-          <div class="pc-status">${esc(partnerStatus)}</div>
         </div>
-      </div>
-      <button class="pc-poke-btn" data-action="quickPoke">夸夸 ☀️</button>
+      `).join('')}
     </div>
 
-    <!-- ISHO × Grow 主角级：今日轻衡能量盘 -->
-    <div class="card hero-energy">
-      <div class="hero-top-row">
-        <span class="card-title">今日能量</span>
-        <span class="sun-pill"><span class="sun-icon"></span>轻衡 ${balanceScore} 分</span>
-      </div>
-
-      <div class="hero-gauge-wrap">
-        <svg class="hero-gauge-svg" viewBox="0 0 240 165">
+    <!-- 主角级：Grow 彩虹发光环 + 眨眼小太阳萌宠 -->
+    <div class="card rainbow-hero anim-in anim-d1">
+      <div class="rainbow-stage">
+        <svg class="rainbow-svg" viewBox="0 0 214 214">
           <defs>
-            <linearGradient id="solarArc" x1="0%" y1="100%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="${summary.isOver ? '#F97316' : '#FDE047'}"/>
-              <stop offset="55%" stop-color="${summary.isOver ? '#EF4444' : '#F59E0B'}"/>
-              <stop offset="100%" stop-color="${summary.isOver ? '#DC2626' : '#E86F51'}"/>
+            <linearGradient id="growRainbow" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#FFE066"/>
+              <stop offset="32%" stop-color="#FF9F43"/>
+              <stop offset="65%" stop-color="#FF6B9D"/>
+              <stop offset="100%" stop-color="#7C6BFF"/>
             </linearGradient>
           </defs>
-          <!-- 轨道底弧 (240deg: 从左下 150° 顺时针扫到右下 390°) -->
-          <path d="M 37 156 A 96 96 0 1 1 203 156"
-                fill="none" stroke="rgba(120,113,108,0.14)" stroke-width="16" stroke-linecap="round"/>
-          <!-- 进度发光弧 -->
-          <path d="M 37 156 A 96 96 0 1 1 203 156"
-                fill="none" stroke="url(#solarArc)" stroke-width="16" stroke-linecap="round"
+          <!-- 轨道底环 -->
+          <path d="M 51 174 A 88 88 0 1 1 163 174"
+                fill="none" stroke="rgba(154,162,177,0.18)" stroke-width="18" stroke-linecap="round"/>
+          <!-- 彩虹进度弧 -->
+          <path d="M 51 174 A 88 88 0 1 1 163 174"
+                fill="none" stroke="url(#growRainbow)" stroke-width="18" stroke-linecap="round"
                 stroke-dasharray="${arcLen}" stroke-dashoffset="${dashOffset}"
-                style="transition: stroke-dashoffset 0.55s cubic-bezier(.22,1,.36,1);"/>
+                style="transition: stroke-dashoffset 0.6s cubic-bezier(.22,1,.36,1);"/>
         </svg>
-        <div class="hero-gauge-center">
-          <div class="hero-num ${summary.isOver ? 'over' : ''}">${summary.remainCal}</div>
-          <div class="hero-caption">${summary.isOver ? '已超出 kcal' : '还可摄入 kcal'}</div>
+        <div class="rainbow-center">
+          <div class="rainbow-num ${summary.isOver ? 'over' : ''}">${summary.remainCal}</div>
+          <div class="rainbow-label">${summary.isOver ? '已超出 kcal' : '还可吃 kcal'}</div>
         </div>
+        <div class="hero-mascot-badge">${mascotSunBuddy(mood)}</div>
       </div>
 
-      <div class="hero-stats-strip">
-        <div class="hs-item"><div class="hs-v">${summary.targetCal}</div><div class="hs-k">今日目标</div></div>
-        <div class="hs-item"><div class="hs-v burn">+${summary.burnCal}</div><div class="hs-k">运动消耗</div></div>
-        <div class="hs-item"><div class="hs-v eaten">${summary.eatenCal}</div><div class="hs-k">已摄入</div></div>
-      </div>
-
-      <div class="macro-cards">
-        <div class="m-card">
-          <div class="m-top"><span class="m-name">蛋白质</span><span class="m-val">${summary.protein}g</span></div>
-          <div class="m-track"><div class="m-fill f-blue" style="width:${summary.proteinPct}%"></div></div>
-          <div class="m-goal">目标 ${s.targets.proteinG}g</div>
+      <div class="macro-pills">
+        <div class="mp-box">
+          <div class="mp-top"><span class="mp-k">蛋白</span><span class="mp-v">${summary.protein}g</span></div>
+          <div class="mp-track"><div class="mp-fill c-blue" style="width:${summary.proteinPct}%"></div></div>
         </div>
-        <div class="m-card">
-          <div class="m-top"><span class="m-name">碳水</span><span class="m-val">${summary.carb}g</span></div>
-          <div class="m-track"><div class="m-fill f-sun" style="width:${summary.carbPct}%"></div></div>
-          <div class="m-goal">目标 ${s.targets.carbG}g</div>
+        <div class="mp-box">
+          <div class="mp-top"><span class="mp-k">碳水</span><span class="mp-v">${summary.carb}g</span></div>
+          <div class="mp-track"><div class="mp-fill c-sun" style="width:${summary.carbPct}%"></div></div>
         </div>
-        <div class="m-card">
-          <div class="m-top"><span class="m-name">脂肪</span><span class="m-val">${summary.fat}g</span></div>
-          <div class="m-track"><div class="m-fill f-coral" style="width:${summary.fatPct}%"></div></div>
-          <div class="m-goal">目标 ${s.targets.fatG}g</div>
+        <div class="mp-box">
+          <div class="mp-top"><span class="mp-k">脂肪</span><span class="mp-v">${summary.fat}g</span></div>
+          <div class="mp-track"><div class="mp-fill c-pink" style="width:${summary.fatPct}%"></div></div>
         </div>
       </div>
     </div>
 
-    <div class="workout-hero">
-      <div class="wh-glow"></div>
-      <div class="wh-left" data-action="${s.todayWorkoutKey ? 'startWorkout' : 'goPlan'}" data-key="${s.todayWorkoutKey || ''}">
-        <span class="wh-badge ${s.workoutStatus === 'done' ? 'done' : ''}">
-          ${s.workoutStatus === 'pending' ? '今日计划' : s.workoutStatus === 'done' ? '已完成' : s.workoutStatus === 'rest' ? '主动恢复' : '弹性休息'}
-        </span>
-        <div class="wh-title">
-          ${s.workoutStatus === 'postponed' ? '今日已顺延为休息日' : s.workoutStatus === 'rest' || !todayWorkout ? '今日休息日' : esc(todayWorkout.title)}
+    <!-- 2 列萌宠粉彩 Bento 卡（训练 + 消耗，少字多图） -->
+    <div class="bento-2 anim-in anim-d2">
+      <div class="bento-tile ${isRest ? 'tile-sky' : 'tile-sun'}" data-action="${isRest ? 'goPlan' : 'startWorkout'}" data-key="${s.todayWorkoutKey || ''}">
+        <div class="bt-top">
+          <div class="bt-mascot">${mascotWorkout(isRest ? 'rest' : 'push')}</div>
+          <span class="bt-tag">${s.workoutStatus === 'done' ? '已练 ✓' : isRest ? '休' : `${todayWorkout.items.length}动作`}</span>
         </div>
-        <div class="wh-sub">
-          ${s.workoutStatus === 'pending' && todayWorkout ? `${todayWorkout.items.length} 个动作 · 约 ${todayWorkout.estMin} 分钟`
-            : s.workoutStatus === 'done' && todayWorkout ? `已同步消耗 +${todayWorkout.estCal} kcal`
-            : s.workoutStatus === 'rest' || !todayWorkout ? '好好恢复，也可去游泳或轻松散步'
-            : '课次已顺延，不断连胜'}
+        <div>
+          <div class="bt-title">${esc(workoutShort)}</div>
+          <div class="bt-num">${isRest ? '轻松恢复' : `约 ${todayWorkout.estMin} 分钟`}</div>
+          <button class="bt-cta">${isRest ? '看计划' : s.workoutStatus === 'done' ? '看记录' : '去跟练'}</button>
         </div>
       </div>
-      <div class="wh-actions">
-        ${s.workoutStatus === 'pending' && todayWorkout ? `
-          <button class="glass-btn" data-action="postpone">顺延</button>
-          <button class="solid-white-btn" data-action="startWorkout" data-key="${s.todayWorkoutKey}">去跟练</button>
-        ` : s.workoutStatus === 'postponed' ? `
-          <button class="glass-btn" data-action="stretch">拉伸</button>
-          <button class="solid-white-btn" data-action="restoreWorkout">恢复</button>
-        ` : s.workoutStatus === 'rest' || !todayWorkout ? `
-          <button class="glass-btn" data-action="stretch">拉伸</button>
-          <button class="solid-white-btn" data-action="goPlan">看计划</button>
-        ` : `
-          <button class="glass-btn" data-action="startWorkout" data-key="${s.todayWorkoutKey}">看记录</button>
-        `}
+
+      <div class="bento-tile tile-lilac" data-action="openQuickLog" data-tab="exercise">
+        <div class="bt-top">
+          <div class="bt-mascot">${mascotSwim()}</div>
+          <span class="bt-tag">消耗</span>
+        </div>
+        <div>
+          <div class="bt-title">+${summary.burnCal}</div>
+          <div class="bt-num">kcal · 游泳/有氧</div>
+          <button class="bt-cta">＋ 记运动</button>
+        </div>
       </div>
     </div>
 
-    <div class="card">
+    <!-- 双人贴贴粉彩陪伴卡 -->
+    <div class="couple-banner anim-in anim-d3">
+      <div class="cb-left" data-action="openPartner">
+        <div class="cb-art">${mascotCouple()}</div>
+        <div style="min-width:0;">
+          <div class="cb-name">
+            <span>${esc(partner?.name || roleCfg.partnerLabel)}</span>
+            ${partner?.isToday ? '<span class="cb-dot"></span>' : ''}
+          </div>
+          <div class="cb-sub">${esc(partnerSub)}</div>
+        </div>
+      </div>
+      <button class="poke-pill" data-action="quickPoke">贴贴 ☀️</button>
+    </div>
+
+    <!-- 今日饮食（极简图标列表 + 32 套折叠参考） -->
+    <div class="card anim-in anim-d4">
       <div class="card-header">
-        <span class="card-title">今日饮食</span>
-        <button class="btn btn-sun btn-xs" data-action="openQuickLog" data-tab="diet">＋ 记一餐</button>
+        <span class="card-title">今日饮食 · ${summary.eatenCal} kcal</span>
+        <button class="btn btn-primary btn-xs" data-action="openQuickLog" data-tab="diet">📷 拍一餐</button>
       </div>
 
-      ${(s.foodLogs || []).length === 0 ? `<div class="empty-tip">今日暂无记录，点底部 ＋ 随手拍一餐</div>` : `
+      ${(s.foodLogs || []).length === 0 ? `
+        <div class="empty-cute" data-action="openQuickLog" data-tab="diet" style="cursor:pointer;">
+          <div class="empty-cute-art">${mascotDiet()}</div>
+          <span>拍张餐盘照，AI 自动算热量</span>
+        </div>
+      ` : `
         <div class="log-list">
           ${s.foodLogs.map((item) => `
             <div class="log-row">
@@ -282,9 +310,7 @@ function renderToday() {
                 </div>
                 <div class="log-sub-row">
                   <span class="log-meta">${esc(item.time)} · 蛋白 ${item.p}g</span>
-                  <button class="del-btn" data-action="delFood" data-id="${item.id}" aria-label="删除">
-                    <img src="./assets/icons/trash.svg" width="15" height="15" alt="" />
-                  </button>
+                  <button class="del-btn" data-action="delFood" data-id="${item.id}" aria-label="删除">✕</button>
                 </div>
               </div>
             </div>
@@ -293,7 +319,7 @@ function renderToday() {
       `}
 
       <div class="rec-toggle" data-action="toggleRec">
-        <span class="rec-toggle-text">✨ 餐食参考（32 套）</span>
+        <span class="rec-toggle-text">🥑 餐食灵感库</span>
         <span class="rec-arrow">${ui.showRecDropdown ? '收起 ▴' : '展开 ▾'}</span>
       </div>
 
@@ -309,9 +335,9 @@ function renderToday() {
               <div class="rec-item">
                 <div class="rec-info">
                   <div class="rec-name">${esc(m.name)}</div>
-                  <div class="rec-meta">${esc(m.scene)} · ${m.cal} kcal · 蛋白 ${m.p}g</div>
+                  <div class="rec-meta">${m.cal} kcal · 蛋白 ${m.p}g</div>
                 </div>
-                <button class="btn btn-sun btn-xs" data-action="addRecMeal" data-idx="${idx}">＋ 添加</button>
+                <button class="btn btn-primary btn-xs" data-action="addRecMeal" data-idx="${idx}">＋</button>
               </div>
             `).join('')}
           </div>
@@ -419,18 +445,19 @@ function renderGrowth() {
       </div>
     </div>
 
-    <div class="kpi-grid">
-      <div class="kpi-box">
-        <div class="kpi-num sun">${s.streakDays || 1}</div>
-        <div class="kpi-label">连胜天数</div>
+    <div class="kpi-grid anim-in">
+      <div class="kpi-box tile-sun">
+        <div style="width:36px;height:36px;margin:0 auto 4px;">${mascotStar()}</div>
+        <div class="kpi-num">${s.streakDays || 1}天</div>
+        <div class="kpi-label">连胜</div>
       </div>
-      <div class="kpi-box">
-        <div class="kpi-num">${curW}<small style="font-size:12px;">kg</small></div>
-        <div class="kpi-label">当前体重</div>
+      <div class="kpi-box tile-sky">
+        <div class="kpi-num" style="margin-top:16px;">${curW}</div>
+        <div class="kpi-label">当前 kg</div>
       </div>
-      <div class="kpi-box">
-        <div class="kpi-num">${diffW > 0 ? `-${diffW}` : '已达标'}</div>
-        <div class="kpi-label">距目标 ${s.profile.targetWeightKg}kg</div>
+      <div class="kpi-box tile-mint">
+        <div class="kpi-num" style="margin-top:16px;">${diffW > 0 ? `-${diffW}` : '✓'}</div>
+        <div class="kpi-label">距目标</div>
       </div>
     </div>
 
@@ -949,8 +976,10 @@ document.addEventListener('click', async (e) => {
   if (act === 'openPartner') return openPartnerModal();
 
   if (act === 'quickPoke') {
-    const cheers = ['今天练得很棒 ☀️', '给你点个小太阳 ☀️', '记得好好吃饭补蛋白', '今晚奖励加鸡腿 🍗'];
+    const cheers = ['今天练得很棒 ☀️', '给你点个小太阳 ☀️', '记得好好补蛋白', '今晚奖励加鸡腿 🍗'];
     const msg = cheers[Math.floor(Math.random() * cheers.length)];
+    const rect = target.getBoundingClientRect();
+    spawnBurst(rect.left + rect.width / 2, rect.top, ['☀️', '💛', '✨', '❤️']);
     setMyNote(msg);
     showToast(`已送出：「${msg}」`);
     return render();
@@ -1325,12 +1354,18 @@ document.addEventListener('change', async (e) => {
   }
 });
 
-// 底部导航切换
+// 底部导航切换（触发液态玻璃弹性滑动胶囊）
 document.getElementById('tabBar').addEventListener('click', (e) => {
   const tabBtn = e.target.closest('.tab-item');
   if (tabBtn) {
     ui.tab = tabBtn.dataset.tab;
-    render();
+    updateTabBar(true);
+    const root = document.getElementById('appRoot');
+    if (ui.tab === 'today') root.innerHTML = renderToday();
+    else if (ui.tab === 'plan') root.innerHTML = renderPlan();
+    else if (ui.tab === 'growth') root.innerHTML = renderGrowth();
+    else if (ui.tab === 'profile') root.innerHTML = renderProfile();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
   if (e.target.closest('#btnOpenQuickLog')) {

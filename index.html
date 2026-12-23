@@ -7,58 +7,57 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="轻衡" />
-  <meta name="theme-color" content="#F7F4EE" />
-  <link rel="manifest" href="./manifest.json?v=3" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=3" />
-  <link rel="icon" type="image/png" href="./assets/icon-192.png?v=3" />
-  <link rel="stylesheet" href="./styles/app.css?v=3" />
+  <meta name="theme-color" content="#F5F7FB" />
+  <link rel="manifest" href="./manifest.json?v=4" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=4" />
+  <link rel="icon" type="image/png" href="./assets/icon-192.png?v=4" />
+  <link rel="stylesheet" href="./styles/app.css?v=4" />
 </head>
-<body data-theme="morning">
-  <!-- 柔和呼吸弥散光氛围背景（ISHO × Grow 风格） -->
-  <div class="aura-stage" aria-hidden="true">
-    <div class="aura-blob aura-1"></div>
-    <div class="aura-blob aura-2"></div>
-    <div class="aura-blob aura-3"></div>
+<body data-theme="grow">
+  <!-- 柔和日光弥散氛围层 -->
+  <div class="sky-wash" aria-hidden="true">
+    <div class="sky-orb orb-a"></div>
+    <div class="sky-orb orb-b"></div>
+    <div class="sky-orb orb-c"></div>
   </div>
 
-  <!-- 主内容区 -->
+  <!-- 主视图 -->
   <main id="appRoot" class="app-root"></main>
 
-  <!-- 底部悬浮液态玻璃胶囊导航 -->
+  <!-- iOS 26 液态玻璃弹性滑动悬浮底栏 -->
   <nav id="tabBar" class="tab-bar" aria-label="主导航">
-    <button class="tab-item active" data-tab="today">
-      <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <div id="tabGlassSlider" class="tab-glass-slider" aria-hidden="true"></div>
+    <button class="tab-item active" data-tab="today" data-slot="0">
+      <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="4.5"/>
         <path d="M12 2.5v2M12 19.5v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2.5 12h2M19.5 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
       </svg>
       <span>今日</span>
     </button>
-    <button class="tab-item" data-tab="plan">
-      <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3.5" y="4.5" width="17" height="16" rx="4"/>
+    <button class="tab-item" data-tab="plan" data-slot="1">
+      <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4.5" width="17" height="16" rx="4.5"/>
         <path d="M8 2.5v3M16 2.5v3M3.5 9.5h17"/>
-        <circle cx="9" cy="14" r="1" fill="currentColor"/>
-        <circle cx="15" cy="14" r="1" fill="currentColor"/>
       </svg>
       <span>计划</span>
     </button>
     <div class="tab-center-wrap">
-      <button id="btnOpenQuickLog" class="tab-fab" aria-label="记录一笔">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+      <button id="btnOpenQuickLog" class="tab-fab" aria-label="记一笔">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
           <path d="M12 5v14M5 12h14"/>
         </svg>
       </button>
     </div>
-    <button class="tab-item" data-tab="growth">
-      <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <button class="tab-item" data-tab="growth" data-slot="3">
+      <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 18.5h16"/>
         <path d="M5.5 14.5l4.2-4.2 3.3 2.8 5.5-6.6"/>
         <circle cx="18.5" cy="6.5" r="1.5" fill="currentColor"/>
       </svg>
       <span>成长</span>
     </button>
-    <button class="tab-item" data-tab="profile">
-      <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <button class="tab-item" data-tab="profile" data-slot="4">
+      <svg class="tab-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="8.2" r="3.6"/>
         <path d="M5.2 19.5c1.2-3.4 3.8-5.1 6.8-5.1s5.6 1.7 6.8 5.1"/>
       </svg>
@@ -72,6 +71,6 @@
   <!-- 轻提示 Toast -->
   <div id="toast" class="toast"></div>
 
-  <script type="module" src="./js/app.js?v=3"></script>
+  <script type="module" src="./js/app.js?v=4"></script>
 </body>
 </html>
