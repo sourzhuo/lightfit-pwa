@@ -1,116 +1,64 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <!-- 1. 深邃森林祖母绿多层次背景 -->
-    <linearGradient id="bgBase" x1="0.1" y1="0" x2="0.9" y2="1">
-      <stop offset="0%" stop-color="#199B75"/>
-      <stop offset="48%" stop-color="#0C6A50"/>
-      <stop offset="100%" stop-color="#05372A"/>
+    <!-- 温润黑曜石炭黑渐变底 -->
+    <linearGradient id="bgObsidian" x1="0.12" y1="0" x2="0.88" y2="1">
+      <stop offset="0%" stop-color="#2B2622"/>
+      <stop offset="52%" stop-color="#1B1816"/>
+      <stop offset="100%" stop-color="#100E0D"/>
     </linearGradient>
 
-    <!-- 左上晨曦柔和光晕 -->
-    <radialGradient id="glowTopLeft" cx="0.22" cy="0.16" r="0.68">
-      <stop offset="0%" stop-color="#B9FFE4" stop-opacity="0.42"/>
-      <stop offset="45%" stop-color="#4BE0AD" stop-opacity="0.16"/>
-      <stop offset="100%" stop-color="#0C6A50" stop-opacity="0"/>
+    <!-- 中心暖金日光弥散晕 -->
+    <radialGradient id="solarAura" cx="0.5" cy="0.46" r="0.52">
+      <stop offset="0%" stop-color="#FBBF24" stop-opacity="0.34"/>
+      <stop offset="48%" stop-color="#F97316" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#100E0D" stop-opacity="0"/>
     </radialGradient>
 
-    <!-- 右下暖金微光（高级感温度平衡） -->
-    <radialGradient id="glowBottomRight" cx="0.86" cy="0.88" r="0.55">
-      <stop offset="0%" stop-color="#FFE0A6" stop-opacity="0.22"/>
-      <stop offset="55%" stop-color="#22B585" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#05372A" stop-opacity="0"/>
+    <!-- 240° 暖金发光能量弧 -->
+    <linearGradient id="arcGold" x1="0.1" y1="0.9" x2="0.9" y2="0.1">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="45%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+
+    <!-- 中心液态小太阳（Grow Perfect Day × ISHO 暖阳） -->
+    <radialGradient id="sunSphere" cx="0.36" cy="0.32" r="0.68">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="35%" stop-color="#FDE047"/>
+      <stop offset="78%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#C2410C"/>
     </radialGradient>
 
-    <!-- 能量平衡环：珠光液态玻璃渐变 -->
-    <linearGradient id="ringGrad" x1="0.15" y1="0.08" x2="0.85" y2="0.92">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
-      <stop offset="48%" stop-color="#E4FFF4" stop-opacity="0.92"/>
-      <stop offset="100%" stop-color="#8DF0CA" stop-opacity="0.78"/>
-    </linearGradient>
-
-    <!-- 主叶片：温润珠光白玻璃 -->
-    <linearGradient id="leafMain" x1="0.15" y1="0.1" x2="0.88" y2="0.9">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
-      <stop offset="60%" stop-color="#EAFBF3" stop-opacity="0.92"/>
-      <stop offset="100%" stop-color="#BDEFD9" stop-opacity="0.85"/>
-    </linearGradient>
-
-    <!-- 副叶片：半透薄荷翠玻璃 -->
-    <linearGradient id="leafSub" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#7AF2C7" stop-opacity="0.78"/>
-      <stop offset="100%" stop-color="#20B988" stop-opacity="0.45"/>
-    </linearGradient>
-
-    <!-- 柔和立体投影 -->
-    <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#032219" flood-opacity="0.38"/>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="24"/>
     </filter>
-    <filter id="leafShadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#04291E" flood-opacity="0.32"/>
-    </filter>
-    <filter id="glowBlur" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="28"/>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#000000" flood-opacity="0.52"/>
     </filter>
   </defs>
 
-  <!-- 全铺满底色（iOS 自动裁圆角，绝不留白边） -->
-  <rect width="1024" height="1024" fill="url(#bgBase)"/>
-  <rect width="1024" height="1024" fill="url(#glowTopLeft)"/>
-  <rect width="1024" height="1024" fill="url(#glowBottomRight)"/>
+  <rect width="1024" height="1024" fill="url(#bgObsidian)"/>
+  <rect width="1024" height="1024" fill="url(#solarAura)"/>
 
-  <!-- 中心柔和背光 -->
-  <circle cx="512" cy="512" r="270" fill="#4BE0AD" opacity="0.16" filter="url(#glowBlur)"/>
+  <!-- 极细磨砂底环 -->
+  <circle cx="512" cy="524" r="304" fill="none" stroke="#FFFBEB" stroke-opacity="0.09" stroke-width="56"/>
 
-  <!-- 背景轨道细环（低存在感磨砂玻璃） -->
-  <circle cx="512" cy="512" r="306" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="58"/>
+  <!-- 暖金能量弧发光底影 -->
+  <path d="M 248 676 A 304 304 0 1 1 776 676"
+        fill="none" stroke="#F59E0B" stroke-opacity="0.34" stroke-width="64" stroke-linecap="round" filter="url(#glow)"/>
 
-  <!-- 主角：液态玻璃能量平衡环（约 280° 优雅开口） -->
-  <g filter="url(#softShadow)">
-    <path d="M 512 206
-             A 306 306 0 1 1 258 682"
-          fill="none"
-          stroke="url(#ringGrad)"
-          stroke-width="58"
-          stroke-linecap="round"/>
-    <!-- 环面高光细边（Apple 液态玻璃质感） -->
-    <path d="M 512 190
-             A 322 322 0 0 1 826 446"
-          fill="none"
-          stroke="#FFFFFF"
-          stroke-opacity="0.48"
-          stroke-width="6"
-          stroke-linecap="round"/>
+  <!-- 240° 雕塑感暖金能量弧 -->
+  <g filter="url(#shadow)">
+    <path d="M 248 676 A 304 304 0 1 1 776 676"
+          fill="none" stroke="url(#arcGold)" stroke-width="56" stroke-linecap="round"/>
+    <!-- 弧面液态玻璃高光线 -->
+    <path d="M 326 286 A 318 318 0 0 1 698 286"
+          fill="none" stroke="#FFFBEB" stroke-opacity="0.55" stroke-width="7" stroke-linecap="round"/>
   </g>
 
-  <!-- 环口轻盈呼吸光点（象征每日打卡圆满） -->
-  <circle cx="292" cy="340" r="22" fill="#D5FFF0" opacity="0.92" filter="url(#leafShadow)"/>
-
-  <!-- 中心双叶平衡意象：轻盈、代谢、生命力 -->
-  <g filter="url(#leafShadow)">
-    <!-- 底层半透薄荷叶（向左轻舒） -->
-    <path d="M 488 614
-             C 378 584, 344 484, 384 398
-             C 456 414, 514 486, 488 614 Z"
-          fill="url(#leafSub)"
-          stroke="#C8FFEA"
-          stroke-opacity="0.45"
-          stroke-width="3"/>
-
-    <!-- 主层珠光白玻璃叶（向右上方昂扬伸展） -->
-    <path d="M 426 626
-             C 432 486, 534 388, 668 380
-             C 654 518, 566 628, 426 626 Z"
-          fill="url(#leafMain)"
-          stroke="#FFFFFF"
-          stroke-opacity="0.7"
-          stroke-width="3"/>
-
-    <!-- 精致叶脉折光 -->
-    <path d="M 442 612 Q 528 524 612 436"
-          fill="none"
-          stroke="#0F8C67"
-          stroke-opacity="0.42"
-          stroke-width="11"
-          stroke-linecap="round"/>
-  </g>
+  <!-- 中心温润小太阳（象征饱满精力与无痛自律） -->
+  <circle cx="512" cy="524" r="146" fill="#F59E0B" opacity="0.28" filter="url(#glow)"/>
+  <circle cx="512" cy="524" r="118" fill="url(#sunSphere)" filter="url(#shadow)"/>
+  <!-- 太阳顶部细腻高光反射 -->
+  <ellipse cx="472" cy="472" rx="44" ry="26" transform="rotate(-28 472 472)" fill="#FFFFFF" opacity="0.48"/>
 </svg>

@@ -7,19 +7,20 @@
  */
 
 export const THEMES = [
-  { id: 'atmosphere', name: '晨雾山林', path: './assets/bg-atmosphere.jpg' },
-  { id: 'alpine', name: '雪山湖畔', path: './assets/bg-alpine.jpg' },
-  { id: 'ocean', name: '日出海面', path: './assets/bg-ocean.jpg' },
-  { id: 'sunset', name: '暮光山谷', path: './assets/bg-sunset.jpg' },
-  { id: 'valley', name: '幽谷晴岚', path: './assets/bg-valley.jpg' }
+  { id: 'morning', name: '晨光暖杏', swatch: 'linear-gradient(135deg, #FDE68A, #FDBA74)' },
+  { id: 'amber', name: '暮色琥珀', swatch: 'linear-gradient(135deg, #FDBA74, #FB7185)' },
+  { id: 'sage', name: '薄雾松林', swatch: 'linear-gradient(135deg, #A7F3D0, #6EE7B7)' },
+  { id: 'night', name: '暗夜星辰', swatch: 'linear-gradient(135deg, #292524, #0C0A09)' }
 ];
 
 export function getCurrentBg(bgIndex = -1) {
   if (typeof bgIndex === 'number' && bgIndex >= 0 && bgIndex < THEMES.length) {
     return THEMES[bgIndex];
   }
-  const dayNum = Math.floor(Date.now() / 86400000);
-  return THEMES[dayNum % THEMES.length];
+  const h = new Date().getHours();
+  if (h >= 22 || h < 6) return THEMES[3]; // 深夜自动护眼暗色（ISHO 助眠感）
+  if (h >= 17) return THEMES[1];          // 傍晚暖琥珀
+  return THEMES[0];                       // 白天晨光暖杏
 }
 
 export const SPLIT_MODES = {

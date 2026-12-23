@@ -84,19 +84,17 @@ function showToast(msg) {
 
 function updateBackground() {
   const s = getState();
-  const bg = getCurrentBg(s.bgIndex);
-  const img = document.getElementById('appBgImg');
-  if (img && img.getAttribute('src') !== bg.path) {
-    img.src = bg.path;
+  const theme = getCurrentBg(s.bgIndex);
+  document.body.dataset.theme = theme.id;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.content = theme.id === 'night' ? '#121110' : theme.id === 'sage' ? '#F2F5F2' : '#F7F4EE';
   }
 }
 
 function updateTabBar() {
   document.querySelectorAll('.tab-item').forEach((btn) => {
-    const active = btn.dataset.tab === ui.tab;
-    btn.classList.toggle('active', active);
-    const img = btn.querySelector('img');
-    if (img) img.src = active ? img.dataset.active : img.dataset.idle;
+    btn.classList.toggle('active', btn.dataset.tab === ui.tab);
   });
 }
 
@@ -126,26 +124,33 @@ function renderToday() {
   else if (s.isCarriedOver) dateLabel = `${dow} · ${shortTitle}（顺延自昨日）`;
 
   const totalBudget = Math.max(1, summary.targetCal + summary.burnCal);
-  const pct = Math.min(100, Math.max(4, Math.round((summary.eatenCal / totalBudget) * 100)));
-  const deg = Math.round((pct / 100) * 360);
-  const ringStyle = summary.isOver
-    ? 'conic-gradient(#F48C42 0deg, #E2712C 360deg)'
-    : `conic-gradient(#1AC48F 0deg, #0D966D ${deg}deg, #E5EDE8 ${deg}deg 360deg)`;
+  const ratio = Math.min(1, Math.max(0.03, summary.eatenCal / totalBudget));
+  // 240° 开放式高精 SVG 能量仪表盘（ISHO × Grow 风格）
+  const arcLen = 402; // r=96, 240deg arc length ≈ 402.1
+  const dashOffset = (arcLen * (1 - ratio)).toFixed(1);
+
+  // 计算今日轻衡分（类似 ISHO 精力分 / Grow 金色小太阳）
+  let balanceScore = 72;
+  if (summary.eatenCal > 0 && !summary.isOver) balanceScore += 12;
+  if (summary.proteinPct >= 65) balanceScore += 8;
+  if (summary.burnCal > 0 || s.workoutStatus === 'done') balanceScore += 8;
+  if (summary.isOver) balanceScore = Math.max(58, balanceScore - 14);
+  balanceScore = Math.min(100, balanceScore);
 
   const partner = getCachedPartner();
   const roleCfg = ROLES[getRole()] || ROLES.husband;
   const partnerChar = partner?.name ? partner.name.slice(0, 1) : '♡';
-  const partnerLine = partner
-    ? `${partner.name} · ${partner.statusText}`
-    : `${roleCfg.partnerLabel}今日还没打卡 · 点此互看`;
+  const partnerStatus = partner
+    ? (partner.note ? `「${partner.note}」` : partner.statusText)
+    : '点此查看今日动态';
 
   const recList = RECOMMENDED_MEALS[ui.recTab] || [];
 
   return `
     <div class="greet-row">
       <div>
+        <div class="greet-eyebrow">${esc(dateLabel)}</div>
         <div class="greet-title">${getGreeting()}</div>
-        <div class="greet-sub">${esc(dateLabel)}</div>
       </div>
       <div class="segmented">
         <button class="seg-item ${s.dayMode === 'workday' ? 'active' : ''}" data-action="setDayMode" data-mode="workday">工作日</button>
@@ -153,27 +158,59 @@ function renderToday() {
       </div>
     </div>
 
-    <div class="partner-pill" data-action="openPartner">
-      <div class="pp-left">
-        <div class="pp-avatar">${esc(partnerChar)}</div>
-        <div class="pp-text">${esc(partnerLine)}</div>
+    <!-- Grow 风格：双人关怀陪伴卡片 -->
+    <div class="partner-card">
+      <div class="pc-left" data-action="openPartner">
+        <div class="pc-avatar">
+          ${esc(partnerChar)}
+          ${partner?.isToday ? '<span class="pc-dot"></span>' : ''}
+        </div>
+        <div class="pc-info">
+          <div class="pc-name">
+            <span>${esc(partner?.name || roleCfg.partnerLabel)}</span>
+            <span class="pc-time">${partner?.isToday ? (partner.syncTime || '在线') : '未打卡'}</span>
+          </div>
+          <div class="pc-status">${esc(partnerStatus)}</div>
+        </div>
       </div>
-      <span class="pp-badge">${partner?.isToday ? (partner.syncTime || '实时') : '双人'}</span>
+      <button class="pc-poke-btn" data-action="quickPoke">夸夸 ☀️</button>
     </div>
 
-    <div class="card">
-      <div class="ring-layout">
-        <div class="ring-outer" style="background:${ringStyle}">
-          <div class="ring-inner">
-            <div class="ring-num ${summary.isOver ? 'over' : ''}">${summary.remainCal}</div>
-            <div class="ring-label">${summary.isOver ? '已超出 kcal' : '还可摄入 kcal'}</div>
-          </div>
+    <!-- ISHO × Grow 主角级：今日轻衡能量盘 -->
+    <div class="card hero-energy">
+      <div class="hero-top-row">
+        <span class="card-title">今日能量</span>
+        <span class="sun-pill"><span class="sun-icon"></span>轻衡 ${balanceScore} 分</span>
+      </div>
+
+      <div class="hero-gauge-wrap">
+        <svg class="hero-gauge-svg" viewBox="0 0 240 165">
+          <defs>
+            <linearGradient id="solarArc" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="${summary.isOver ? '#F97316' : '#FDE047'}"/>
+              <stop offset="55%" stop-color="${summary.isOver ? '#EF4444' : '#F59E0B'}"/>
+              <stop offset="100%" stop-color="${summary.isOver ? '#DC2626' : '#E86F51'}"/>
+            </linearGradient>
+          </defs>
+          <!-- 轨道底弧 (240deg: 从左下 150° 顺时针扫到右下 390°) -->
+          <path d="M 37 156 A 96 96 0 1 1 203 156"
+                fill="none" stroke="rgba(120,113,108,0.14)" stroke-width="16" stroke-linecap="round"/>
+          <!-- 进度发光弧 -->
+          <path d="M 37 156 A 96 96 0 1 1 203 156"
+                fill="none" stroke="url(#solarArc)" stroke-width="16" stroke-linecap="round"
+                stroke-dasharray="${arcLen}" stroke-dashoffset="${dashOffset}"
+                style="transition: stroke-dashoffset 0.55s cubic-bezier(.22,1,.36,1);"/>
+        </svg>
+        <div class="hero-gauge-center">
+          <div class="hero-num ${summary.isOver ? 'over' : ''}">${summary.remainCal}</div>
+          <div class="hero-caption">${summary.isOver ? '已超出 kcal' : '还可摄入 kcal'}</div>
         </div>
-        <div class="stats-col">
-          <div class="stat-line"><span class="dot dot-gray"></span><span class="sl-k">今日目标</span><span class="sl-v">${summary.targetCal}</span></div>
-          <div class="stat-line"><span class="dot dot-orange"></span><span class="sl-k">运动消耗</span><span class="sl-v burn">+${summary.burnCal}</span></div>
-          <div class="stat-line"><span class="dot dot-green"></span><span class="sl-k">已摄入</span><span class="sl-v">${summary.eatenCal}</span></div>
-        </div>
+      </div>
+
+      <div class="hero-stats-strip">
+        <div class="hs-item"><div class="hs-v">${summary.targetCal}</div><div class="hs-k">今日目标</div></div>
+        <div class="hs-item"><div class="hs-v burn">+${summary.burnCal}</div><div class="hs-k">运动消耗</div></div>
+        <div class="hs-item"><div class="hs-v eaten">${summary.eatenCal}</div><div class="hs-k">已摄入</div></div>
       </div>
 
       <div class="macro-cards">
@@ -184,12 +221,12 @@ function renderToday() {
         </div>
         <div class="m-card">
           <div class="m-top"><span class="m-name">碳水</span><span class="m-val">${summary.carb}g</span></div>
-          <div class="m-track"><div class="m-fill f-green" style="width:${summary.carbPct}%"></div></div>
+          <div class="m-track"><div class="m-fill f-sun" style="width:${summary.carbPct}%"></div></div>
           <div class="m-goal">目标 ${s.targets.carbG}g</div>
         </div>
         <div class="m-card">
           <div class="m-top"><span class="m-name">脂肪</span><span class="m-val">${summary.fat}g</span></div>
-          <div class="m-track"><div class="m-fill f-orange" style="width:${summary.fatPct}%"></div></div>
+          <div class="m-track"><div class="m-fill f-coral" style="width:${summary.fatPct}%"></div></div>
           <div class="m-goal">目标 ${s.targets.fatG}g</div>
         </div>
       </div>
@@ -229,11 +266,8 @@ function renderToday() {
 
     <div class="card">
       <div class="card-header">
-        <div class="title-with-ico">
-          <img class="title-ico" src="./assets/icons/utensils-green.svg" alt="" />
-          <span class="card-title">今日饮食</span>
-        </div>
-        <button class="btn btn-soft-green btn-xs" data-action="openQuickLog" data-tab="diet">＋ 记一餐</button>
+        <span class="card-title">今日饮食</span>
+        <button class="btn btn-sun btn-xs" data-action="openQuickLog" data-tab="diet">＋ 记一餐</button>
       </div>
 
       ${(s.foodLogs || []).length === 0 ? `<div class="empty-tip">今日暂无记录，点底部 ＋ 随手拍一餐</div>` : `
@@ -259,10 +293,7 @@ function renderToday() {
       `}
 
       <div class="rec-toggle" data-action="toggleRec">
-        <div class="title-with-ico">
-          <img src="./assets/icons/sparkle-green.svg" width="16" height="16" alt="" />
-          <span class="rec-toggle-text">餐食参考（32 套）</span>
-        </div>
+        <span class="rec-toggle-text">✨ 餐食参考（32 套）</span>
         <span class="rec-arrow">${ui.showRecDropdown ? '收起 ▴' : '展开 ▾'}</span>
       </div>
 
@@ -280,7 +311,7 @@ function renderToday() {
                   <div class="rec-name">${esc(m.name)}</div>
                   <div class="rec-meta">${esc(m.scene)} · ${m.cal} kcal · 蛋白 ${m.p}g</div>
                 </div>
-                <button class="btn btn-soft-green btn-xs" data-action="addRecMeal" data-idx="${idx}">＋ 添加</button>
+                <button class="btn btn-sun btn-xs" data-action="addRecMeal" data-idx="${idx}">＋ 添加</button>
               </div>
             `).join('')}
           </div>
@@ -300,8 +331,8 @@ function renderPlan() {
   return `
     <div class="greet-row">
       <div>
+        <div class="greet-eyebrow">${esc(SPLIT_MODES[s.splitMode]?.name || '三分化 + 有氧')}</div>
         <div class="greet-title">训练计划</div>
-        <div class="greet-sub">${esc(SPLIT_MODES[s.splitMode]?.name || '三分化 + 有氧')}</div>
       </div>
     </div>
 
@@ -383,14 +414,14 @@ function renderGrowth() {
   return `
     <div class="greet-row">
       <div>
+        <div class="greet-eyebrow">温和减脂 · 稳步前进</div>
         <div class="greet-title">成长趋势</div>
-        <div class="greet-sub">温和减脂 · 稳步前进</div>
       </div>
     </div>
 
     <div class="kpi-grid">
       <div class="kpi-box">
-        <div class="kpi-num green">${s.streakDays || 1}</div>
+        <div class="kpi-num sun">${s.streakDays || 1}</div>
         <div class="kpi-label">连胜天数</div>
       </div>
       <div class="kpi-box">
@@ -406,20 +437,20 @@ function renderGrowth() {
     <div class="card">
       <div class="card-header">
         <span class="card-title">体重变化</span>
-        <button class="btn btn-soft-green btn-xs" data-action="logWeight">＋ 记体重</button>
+        <button class="btn btn-sun btn-xs" data-action="logWeight">＋ 记体重</button>
       </div>
       <svg class="chart-svg" viewBox="0 0 320 144">
         <defs>
           <linearGradient id="wGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#19B986" stop-opacity="0.32" />
-            <stop offset="100%" stop-color="#19B986" stop-opacity="0.02" />
+            <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.32" />
+            <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.02" />
           </linearGradient>
         </defs>
         <path d="${areaD}" fill="url(#wGrad)" />
-        <path d="${lineD}" fill="none" stroke="#0F8C67" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="${lineD}" fill="none" stroke="#D97706" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
         ${svgPts.map(([x, y, w]) => `
-          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="#fff" stroke="#0F8C67" stroke-width="2.5" />
-          <text x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" text-anchor="middle" font-size="10" fill="#4E6058" font-weight="600">${w}</text>
+          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="#FFFDF9" stroke="#D97706" stroke-width="2.5" />
+          <text x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" text-anchor="middle" font-size="10" fill="#78716C" font-weight="700">${w}</text>
         `).join('')}
       </svg>
     </div>
@@ -455,10 +486,10 @@ function renderProfile() {
   return `
     <div class="greet-row">
       <div>
+        <div class="greet-eyebrow">当前身份：${ROLES[roleId]?.label || '老公'} · 云端同步中</div>
         <div class="greet-title">我的</div>
-        <div class="greet-sub">当前身份：${ROLES[roleId]?.label || '老公'} · 云端自动同步</div>
       </div>
-      <button class="btn btn-soft-green btn-xs" data-action="openRolePicker">切换身份</button>
+      <button class="btn btn-sun btn-xs" data-action="openRolePicker">切换身份</button>
     </div>
 
     <div class="card">
@@ -502,14 +533,14 @@ function renderProfile() {
 
     <div class="card">
       <div class="card-header">
-        <span class="card-title">每日风景背景</span>
-        <button class="btn ${s.bgIndex === -1 ? 'btn-primary' : 'btn-soft-gray'} btn-xs" data-action="setBg" data-idx="-1">每日自动换</button>
+        <span class="card-title">氛围主题</span>
+        <button class="btn ${s.bgIndex === -1 ? 'btn-primary' : 'btn-soft-gray'} btn-xs" data-action="setBg" data-idx="-1">随昼夜切换</button>
       </div>
-      <div class="theme-grid">
+      <div class="aura-grid">
         ${THEMES.map((t, idx) => `
-          <div class="theme-tile ${s.bgIndex === idx ? 'active' : ''}" data-action="setBg" data-idx="${idx}">
-            <img src="${t.path}" alt="" />
-            <span>${t.name}</span>
+          <div class="aura-tile ${s.bgIndex === idx ? 'active' : ''}" data-action="setBg" data-idx="${idx}">
+            <span class="aura-swatch" style="background:${t.swatch}"></span>
+            <span class="aura-name">${t.name}</span>
           </div>
         `).join('')}
       </div>
@@ -669,7 +700,7 @@ function renderPartnerModal(loading = false) {
         <div class="sheet-handle"></div>
         <div class="sheet-head">
           <div class="title-with-ico">
-            <div class="pp-avatar lg">${esc(p?.name ? p.name.slice(0, 1) : '♡')}</div>
+            <div class="pc-avatar lg">${esc(p?.name ? p.name.slice(0, 1) : '♡')}</div>
             <div>
               <div class="sheet-title">${esc(p?.name || roleCfg.partnerLabel)}</div>
               <div style="font-size:12px;color:var(--ink-3);">
@@ -768,7 +799,7 @@ function renderWorkoutSession() {
         <div class="sheet-head">
           <button class="btn btn-soft-gray btn-xs" data-action="closeModal">‹ 返回</button>
           <span style="font-size:15px;font-weight:800;">${esc(tpl.title)}</span>
-          <button id="restBadge" class="btn btn-soft-green btn-xs" data-action="startRest">${ui.restSec > 0 ? `休息 ${ui.restSec}s` : '休息 60s'}</button>
+          <button id="restBadge" class="btn btn-sun btn-xs" data-action="startRest">${ui.restSec > 0 ? `休息 ${ui.restSec}s` : '休息 60s'}</button>
         </div>
 
         ${curMeta.name ? `
@@ -813,7 +844,7 @@ function renderWorkoutSession() {
           `;
         }).join('')}
 
-        <button class="btn btn-soft-green btn-full" style="margin-bottom:16px;" data-action="toggleExPicker">＋ 从 32 个动作库添加动作</button>
+        <button class="btn btn-sun btn-full" style="margin-bottom:16px;" data-action="toggleExPicker">＋ 从 32 个动作库添加动作</button>
 
         ${ui.showExPicker ? `
           <div class="card">
@@ -829,7 +860,7 @@ function renderWorkoutSession() {
                   <div class="ex-name">${esc(e.name)}</div>
                   <div class="ex-meta">${e.part} · ${e.muscle}</div>
                 </div>
-                <button class="btn btn-soft-green btn-xs" data-action="appendEx" data-id="${e.id}">添加</button>
+                <button class="btn btn-sun btn-xs" data-action="appendEx" data-id="${e.id}">添加</button>
               </div>
             `).join('')}
           </div>
@@ -916,6 +947,14 @@ document.addEventListener('click', async (e) => {
   }
 
   if (act === 'openPartner') return openPartnerModal();
+
+  if (act === 'quickPoke') {
+    const cheers = ['今天练得很棒 ☀️', '给你点个小太阳 ☀️', '记得好好吃饭补蛋白', '今晚奖励加鸡腿 🍗'];
+    const msg = cheers[Math.floor(Math.random() * cheers.length)];
+    setMyNote(msg);
+    showToast(`已送出：「${msg}」`);
+    return render();
+  }
 
   if (act === 'sendQuickNote') {
     setMyNote(target.dataset.msg);
