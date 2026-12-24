@@ -24,18 +24,19 @@ const ui = {
   quickLogTab: 'diet', // 'diet' | 'exercise'
   mealType: getDefaultMealType(),
   draftFood: null, // { name, cal, p, c, f, thumb, oilOffset, statusMsg }
+  sportPreset: 'swim', // 'swim' | 'run' | 'badminton' | 'bike' | 'custom'
   customSportName: '',
-  customSportMin: 30,
+  sportVal: 45, // 分钟或米
   draftSport: null, // { label, cal, tip }
   swimStroke: 'breast',
   swimMode: 'time', // 'time' | 'distance'
-  swimVal: 45,
   workoutKey: null,
   demoIdx: 0,
   demoFrame: 0,
   restSec: 0,
   showExPicker: false,
-  pickerPart: '全部'
+  pickerPart: '全部',
+  lastRemainCal: null
 };
 
 let demoTimer = null;
@@ -136,14 +137,70 @@ function updateTabBar(animate = false) {
   moveGlassSlider(slot, animate);
 }
 
+function spawnDissolve(rect) {
+  const colors = ['#FF9F43', '#FF6B9D', '#8B7BFF', '#60A5FA', '#D1D5DB'];
+  for (let i = 0; i < 18; i++) {
+    const dot = document.createElement('div');
+    dot.className = 'dissolve-dot';
+    dot.style.left = `${rect.left + Math.random() * rect.width}px`;
+    dot.style.top = `${rect.top + Math.random() * rect.height}px`;
+    dot.style.background = colors[i % colors.length];
+    dot.style.setProperty('--dx', `${(Math.random() - 0.5) * 90}px`);
+    dot.style.setProperty('--dy', `${(Math.random() - 0.7) * 70}px`);
+    document.body.appendChild(dot);
+    setTimeout(() => dot.remove(), 700);
+  }
+}
+
+function launchConfetti() {
+  const colors = ['#FFE066', '#FF9F43', '#FF6B9D', '#8B7BFF', '#4ECDC4', '#60A5FA'];
+  for (let i = 0; i < 28; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    el.style.left = `${10 + Math.random() * 80}vw`;
+    el.style.background = colors[i % colors.length];
+    el.style.setProperty('--dur', `${1.2 + Math.random() * 0.9}s`);
+    el.style.setProperty('--drift', `${(Math.random() - 0.5) * 140}px`);
+    el.style.setProperty('--rot', `${(Math.random() - 0.5) * 720}deg`);
+    el.style.animationDelay = `${Math.random() * 0.25}s`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2400);
+  }
+}
+
+function animateRollNumber(el, fromVal, toVal, duration = 520) {
+  if (!el || fromVal === toVal) return;
+  const start = performance.now();
+  function frame(now) {
+    const p = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(fromVal + (toVal - fromVal) * eased);
+    if (p < 1) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
 function render() {
   updateBackground();
   updateTabBar();
   const root = document.getElementById('appRoot');
-  if (ui.tab === 'today') root.innerHTML = renderToday();
-  else if (ui.tab === 'plan') root.innerHTML = renderPlan();
-  else if (ui.tab === 'growth') root.innerHTML = renderGrowth();
-  else if (ui.tab === 'profile') root.innerHTML = renderProfile();
+  if (ui.tab === 'today') {
+    const prev = ui.lastRemainCal;
+    root.innerHTML = renderToday();
+    const cur = getTodaySummary().remainCal;
+    if (prev !== null && prev !== cur) {
+      animateRollNumber(document.getElementById('heroRemainNum'), prev, cur);
+    }
+    ui.lastRemainCal = cur;
+    bindFoodSwipes();
+  } else if (ui.tab === 'plan') {
+    root.innerHTML = renderPlan();
+  } else if (ui.tab === 'growth') {
+    root.innerHTML = renderGrowth();
+    bindWeightScrubber();
+  } else if (ui.tab === 'profile') {
+    root.innerHTML = renderProfile();
+  }
 }
 
 /* ==================== 1. 今日页（Grow 彩虹环 + 萌宠 Bento + 少字多图） ==================== */
@@ -215,10 +272,11 @@ function renderToday() {
                 style="transition: stroke-dashoffset 0.6s cubic-bezier(.22,1,.36,1);"/>
         </svg>
         <div class="rainbow-center">
-          <div class="rainbow-num ${summary.isOver ? 'over' : ''}">${summary.remainCal}</div>
+          <div id="heroRemainNum" class="rainbow-num ${summary.isOver ? 'over' : ''}">${summary.remainCal}</div>
           <div class="rainbow-label">${summary.isOver ? '已超出 kcal' : '还可吃 kcal'}</div>
         </div>
-        <div class="hero-mascot-badge">${mascotSunBuddy(mood)}</div>
+        <div id="mascotBubble" class="mascot-bubble"></div>
+        <div id="heroMascotBtn" class="hero-mascot-badge" data-action="tapMascot">${mascotSunBuddy(mood)}</div>
       </div>
 
       <div class="macro-pills">
@@ -294,16 +352,19 @@ function renderToday() {
       ` : `
         <div class="log-list">
           ${s.foodLogs.map((item) => `
-            <div class="log-row">
-              ${item.thumb ? `<img class="log-thumb" src="${item.thumb}" alt="" />` : `<div class="log-dot-badge">${esc(item.mealType)}</div>`}
-              <div class="log-main">
-                <div class="log-top">
-                  <span class="log-name">${esc(item.name)}</span>
-                  <span class="log-cal">${item.cal}<small> kcal</small></span>
-                </div>
-                <div class="log-sub-row">
-                  <span class="log-meta">${esc(item.time)} · 蛋白 ${item.p}g</span>
-                  <button class="del-btn" data-action="delFood" data-id="${item.id}" aria-label="删除">✕</button>
+            <div class="swipe-item" data-swipe-id="${item.id}">
+              <div class="swipe-del-bg" data-action="delFood" data-id="${item.id}">删除</div>
+              <div class="log-row">
+                ${item.thumb ? `<img class="log-thumb" src="${item.thumb}" alt="" />` : `<div class="log-dot-badge">${esc(item.mealType)}</div>`}
+                <div class="log-main">
+                  <div class="log-top">
+                    <span class="log-name">${esc(item.name)}</span>
+                    <span class="log-cal">${item.cal}<small> kcal</small></span>
+                  </div>
+                  <div class="log-sub-row">
+                    <span class="log-meta">${esc(item.time)} · 蛋白 ${item.p}g</span>
+                    <button class="del-btn" data-action="delFood" data-id="${item.id}" aria-label="删除">✕</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -459,20 +520,24 @@ function renderGrowth() {
         <span class="card-title">体重变化</span>
         <button class="btn btn-sun btn-xs" data-action="logWeight">＋ 记体重</button>
       </div>
-      <svg class="chart-svg" viewBox="0 0 320 144">
-        <defs>
-          <linearGradient id="wGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.32" />
-            <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.02" />
-          </linearGradient>
-        </defs>
-        <path d="${areaD}" fill="url(#wGrad)" />
-        <path d="${lineD}" fill="none" stroke="#D97706" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-        ${svgPts.map(([x, y, w]) => `
-          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="#FFFDF9" stroke="#D97706" stroke-width="2.5" />
-          <text x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" text-anchor="middle" font-size="10" fill="#78716C" font-weight="700">${w}</text>
-        `).join('')}
-      </svg>
+      <div id="weightChartWrap" class="chart-wrap" data-points='${esc(JSON.stringify(pts))}'>
+        <div id="weightTooltip" class="chart-tooltip"></div>
+        <svg class="chart-svg" viewBox="0 0 320 144">
+          <defs>
+            <linearGradient id="wGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#8B7BFF" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="#8B7BFF" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+          <path d="${areaD}" fill="url(#wGrad)" />
+          <path d="${lineD}" fill="none" stroke="#6D5BFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          <line id="weightScrubLine" x1="0" y1="14" x2="0" y2="136" stroke="#111318" stroke-width="1.5" stroke-dasharray="3 3" opacity="0" />
+          ${svgPts.map(([x, y, w]) => `
+            <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="#FFFFFF" stroke="#6D5BFF" stroke-width="2.5" />
+            <text x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" text-anchor="middle" font-size="10" fill="#78716C" font-weight="700">${w}</text>
+          `).join('')}
+        </svg>
+      </div>
     </div>
 
     <div class="card">
@@ -568,154 +633,171 @@ function renderProfile() {
   `;
 }
 
-/* ==================== 弹层：记一笔（饮食 + 运动） ==================== */
+/* ==================== 弹层：极简去 AI 味「记录一笔」 ==================== */
+const SPORT_PRESETS = [
+  { id: 'swim', name: '游泳', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 17c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 6 0"/><circle cx="15" cy="7" r="2"/><path d="M6 13l4-3 4 2 3-2"/></svg>' },
+  { id: 'run', name: '跑步', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="15" cy="5" r="2"/><path d="M9 11l3-2 3 2 3-1M11 13l-3 6M14 13l3 6"/></svg>' },
+  { id: 'badminton', name: '球类', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M7 7c2.5 2.5 2.5 7.5 0 10M17 7c-2.5 2.5-2.5 7.5 0 10"/></svg>' },
+  { id: 'bike', name: '骑行', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6.5" cy="16.5" r="3.5"/><circle cx="17.5" cy="16.5" r="3.5"/><path d="M6.5 16.5L11 9h4l2.5 7.5M11 9l-2 7.5"/></svg>' },
+  { id: 'custom', name: '自定义', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>' }
+];
+
+function calcCurrentSportKcal(s) {
+  const w = s.profile?.weightKg || 68;
+  if (ui.sportPreset === 'swim') {
+    return calcSwimKcal(ui.swimStroke, ui.swimMode, ui.sportVal, w);
+  }
+  const mapName = { run: '慢跑', badminton: '羽毛球', bike: '骑行', custom: ui.customSportName || '有氧运动' };
+  return estimateSportKcal(mapName[ui.sportPreset] || '有氧', ui.sportVal, w);
+}
+
 function openQuickLogModal(tab = 'diet') {
   ui.quickLogTab = tab;
   ui.draftFood = null;
   ui.draftSport = null;
   document.getElementById('tabBar').classList.add('hidden');
+  document.getElementById('appRoot').classList.add('sheet-open');
   renderQuickLogModal();
 }
 
 function renderQuickLogModal() {
   const s = getState();
-  const w = s.profile?.weightKg || 68;
-  const customKcal = ui.customSportName.trim()
-    ? estimateSportKcal(ui.customSportName, ui.customSportMin, w)
-    : 0;
-  const swimKcal = calcSwimKcal(ui.swimStroke, ui.swimMode, ui.swimVal, w);
-
   const d = ui.draftFood;
   const finalCal = d ? Math.max(0, (Number(d.cal) || 0) + (d.oilOffset || 0)) : 0;
 
+  const isSwimDist = ui.sportPreset === 'swim' && ui.swimMode === 'distance';
+  const minVal = isSwimDist ? 200 : 10;
+  const maxVal = isSwimDist ? 3000 : 120;
+  const stepVal = isSwimDist ? 100 : 5;
+  const curKcal = ui.draftSport ? ui.draftSport.cal : calcCurrentSportKcal(s);
+  const favIcons = [
+    { bg: '#F3E8FF', em: '☕' },
+    { bg: '#E0F2FE', em: '🥤' },
+    { bg: '#DCFCE7', em: '🍗' },
+    { bg: '#FEF3C7', em: '🥚' }
+  ];
+
   document.getElementById('modalHost').innerHTML = `
     <div class="sheet-mask" data-action="closeModal">
-      <div class="sheet" data-stop="1">
+      <div class="sheet" id="activeSheet" data-stop="1">
         <div class="sheet-handle"></div>
         <div class="sheet-head">
-          <span class="sheet-title">记录一笔</span>
+          <span class="sheet-title">${ui.quickLogTab === 'diet' ? '记饮食' : '记运动'}</span>
           <button class="close-btn" data-action="closeModal">×</button>
         </div>
 
         <div class="seg-wide">
-          <button class="${ui.quickLogTab === 'diet' ? 'active' : ''}" data-action="qlTab" data-tab="diet">记饮食</button>
-          <button class="${ui.quickLogTab === 'exercise' ? 'active' : ''}" data-action="qlTab" data-tab="exercise">记运动</button>
+          <div class="seg-wide-slider" style="transform:translateX(${ui.quickLogTab === 'exercise' ? '100%' : '0%'})"></div>
+          <button class="${ui.quickLogTab === 'diet' ? 'active' : ''}" data-action="qlTab" data-tab="diet">饮食</button>
+          <button class="${ui.quickLogTab === 'exercise' ? 'active' : ''}" data-action="qlTab" data-tab="exercise">运动</button>
         </div>
 
         ${ui.quickLogTab === 'diet' ? `
-          <div class="rec-tabs" style="margin-bottom:12px;">
+          <label class="shutter-card">
+            <div class="shutter-left">
+              <div class="shutter-lens">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                  <circle cx="12" cy="13" r="4"/>
+                </svg>
+              </div>
+              <div>
+                <div class="shutter-title">拍一餐</div>
+                <div class="shutter-sub">AI 识别热量与蛋白</div>
+              </div>
+            </div>
+            <div class="shutter-arrow">›</div>
+            <input type="file" accept="image/*" id="foodPhotoInput" style="display:none" />
+          </label>
+
+          <div class="pill-search">
+            <input id="foodTextInput" placeholder="输入食物，如牛肉面" />
+            <button class="pill-go" data-action="estimateFoodText" aria-label="估算">↑</button>
+          </div>
+
+          <div class="rec-tabs" style="margin-bottom:14px;">
             ${['早餐', '午餐', '晚餐', '加餐'].map((m) => `
               <button class="rec-tab ${ui.mealType === m ? 'active' : ''}" data-action="setMealType" data-meal="${m}">${m}</button>
             `).join('')}
           </div>
 
-          <label class="photo-box">
-            <span>📷 拍照 / 选图识餐盘</span>
-            <span>AI 自动算热量 ›</span>
-            <input type="file" accept="image/*" id="foodPhotoInput" style="display:none" />
-          </label>
-
-          <div class="inline-row">
-            <input class="input" id="foodTextInput" placeholder="输入吃了什么，如牛肉面" />
-            <button class="btn btn-primary" data-action="estimateFoodText" style="flex-shrink:0;">估算</button>
-          </div>
-
           ${d ? `
-            <div class="sport-box" style="margin-bottom:14px;">
+            <div class="dial-card" style="text-align:left;">
               <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;">
-                ${d.thumb ? `<img src="${d.thumb}" style="width:52px;height:52px;border-radius:12px;object-fit:cover;" />` : ''}
-                <div style="font-size:12px;color:var(--accent);font-weight:600;">${esc(d.statusMsg || '可自由微调菜名与热量')}</div>
+                ${d.thumb ? `<img src="${d.thumb}" style="width:48px;height:48px;border-radius:14px;object-fit:cover;" />` : ''}
+                <div style="font-size:12px;color:#D97706;font-weight:700;">${esc(d.statusMsg || '可自由微调')}</div>
               </div>
-              <div class="field" style="margin-bottom:8px;">
-                <label>餐食名称</label>
-                <input class="input" id="draftName" value="${esc(d.name)}" />
-              </div>
+              <input class="input" id="draftName" value="${esc(d.name)}" style="margin-bottom:8px;" />
               <div class="form-grid">
-                <div class="field"><label>热量 (kcal)</label><input class="input" type="number" id="draftCal" value="${d.cal}" /></div>
-                <div class="field"><label>蛋白质 (g)</label><input class="input" type="number" id="draftP" value="${d.p}" /></div>
+                <div class="field"><label>热量 kcal</label><input class="input" type="number" id="draftCal" value="${d.cal}" /></div>
+                <div class="field"><label>蛋白 g</label><input class="input" type="number" id="draftP" value="${d.p}" /></div>
               </div>
               <div class="oil-grid">
-                <button class="oil-btn ${d.oilOffset === -60 ? 'active' : ''}" data-action="setOil" data-off="-60">清淡少油<small>-60 kcal</small></button>
-                <button class="oil-btn ${d.oilOffset === 0 ? 'active' : ''}" data-action="setOil" data-off="0">普通食堂<small>基准值</small></button>
-                <button class="oil-btn ${d.oilOffset === 110 ? 'active' : ''}" data-action="setOil" data-off="110">偏油外卖<small>+110 kcal</small></button>
+                <button class="oil-btn ${d.oilOffset === -60 ? 'active' : ''}" data-action="setOil" data-off="-60">少油<small>-60</small></button>
+                <button class="oil-btn ${d.oilOffset === 0 ? 'active' : ''}" data-action="setOil" data-off="0">正常<small>基准</small></button>
+                <button class="oil-btn ${d.oilOffset === 110 ? 'active' : ''}" data-action="setOil" data-off="110">偏油<small>+110</small></button>
               </div>
-              <button class="btn btn-primary btn-full" data-action="confirmDraftFood">确认记入（${finalCal} kcal）</button>
+              <button class="btn btn-primary btn-full" data-action="confirmDraftFood">记入 · ${finalCal} kcal</button>
+            </div>
+          ` : `
+            <div class="food-tiles">
+              ${QUICK_FAVORITES.map((f, idx) => `
+                <button class="food-tile" data-action="addQuickFav" data-idx="${idx}">
+                  <span class="ft-ico" style="background:${favIcons[idx].bg}">${favIcons[idx].em}</span>
+                  <span class="ft-name">${esc(f.name.slice(0, 4))}</span>
+                  <span class="ft-cal">${f.cal}</span>
+                </button>
+              `).join('')}
+            </div>
+          `}
+        ` : `
+          <div class="sport-grid-5">
+            ${SPORT_PRESETS.map((sp) => `
+              <button class="sp-tile ${ui.sportPreset === sp.id ? 'active' : ''}" data-action="pickSportPreset" data-id="${sp.id}">
+                ${sp.icon}
+                <span>${sp.name}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          ${ui.sportPreset === 'custom' ? `
+            <input class="input" id="customSportName" value="${esc(ui.customSportName)}" placeholder="输入运动，如跳绳、爬坡快走、HIIT" style="margin-bottom:12px;" />
+          ` : ''}
+
+          ${ui.sportPreset === 'swim' ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+              <div style="display:flex;gap:5px;overflow-x:auto;">
+                ${SWIM_STROKES.map((st) => `
+                  <button class="rec-tab ${ui.swimStroke === st.id ? 'active' : ''}" style="padding:6px 10px;white-space:nowrap;" data-action="swimStroke" data-id="${st.id}">${st.name.slice(0, 2)}</button>
+                `).join('')}
+              </div>
+              <div class="mode-pill" style="flex-shrink:0;">
+                <button class="${ui.swimMode === 'time' ? 'active' : ''}" data-action="swimMode" data-mode="time">分</button>
+                <button class="${ui.swimMode === 'distance' ? 'active' : ''}" data-action="swimMode" data-mode="distance">米</button>
+              </div>
             </div>
           ` : ''}
 
-          <div style="font-size:12px;color:var(--ink-3);margin:8px 0;">常用快捷</div>
-          <div class="quick-grid">
-            ${QUICK_FAVORITES.map((f, idx) => `
-              <button class="quick-card" data-action="addQuickFav" data-idx="${idx}">
-                <strong>${esc(f.name)}</strong>
-                <span>${f.cal} kcal · 蛋白 ${f.p}g</span>
-              </button>
-            `).join('')}
-          </div>
-        ` : `
-          <!-- 自定义运动放在最上面（支持 AI 结合身高体重精准估算） -->
-          <div class="sport-box">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-              <span style="font-size:14px;font-weight:800;">自定义运动消耗</span>
-              <span style="font-size:11px;color:var(--ink-3);font-weight:700;">按 ${s.profile?.heightCm || 175}cm · ${w}kg</span>
+          <div class="dial-card">
+            <div class="dial-num-row">
+              <span id="dialBigVal" class="dial-big">${ui.sportVal}</span>
+              <span class="dial-unit">${isSwimDist ? '米' : '分钟'}</span>
             </div>
-            <div class="inline-row" style="margin-bottom:10px;">
-              <input class="input" id="customSportName" value="${esc(ui.customSportName)}" placeholder="如 羽毛球、跳绳、坡度10快走" />
-              <input class="input" id="customSportMin" type="number" value="${ui.customSportMin}" style="width:78px;text-align:center;" />
-              <span style="font-size:13px;color:var(--ink-2);flex-shrink:0;">分</span>
+            <div id="dialKcalBadge" class="dial-kcal-badge">约消耗 +${curKcal} kcal${ui.draftSport ? ` · ${esc(ui.draftSport.tip)}` : ''}</div>
+            <input id="sportRangeSlider" class="tactile-range" type="range" min="${minVal}" max="${maxVal}" step="${stepVal}" value="${ui.sportVal}" />
+            <div class="ruler-ticks">
+              <span>${minVal}</span><span>${Math.round((minVal + maxVal) / 2)}</span><span>${maxVal}${isSwimDist ? 'm' : 'm'}</span>
             </div>
-            <button class="btn btn-primary btn-full" data-action="aiEstimateSport">
-              ✨ AI 结合身高体重算消耗${customKcal > 0 ? `（约 +${customKcal}）` : ''}
-            </button>
-
-            ${ui.draftSport ? `
-              <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--hairline);">
-                <div style="font-size:12px;color:#D97706;font-weight:700;margin-bottom:8px;">✨ ${esc(ui.draftSport.tip)}</div>
-                <div class="inline-row" style="margin-bottom:8px;">
-                  <input class="input" id="draftSportLabel" value="${esc(ui.draftSport.label)}" />
-                  <input class="input" id="draftSportCal" type="number" value="${ui.draftSport.cal}" style="width:94px;text-align:center;font-weight:800;" />
-                  <span style="font-size:12px;color:var(--ink-3);flex-shrink:0;">kcal</span>
-                </div>
-                <button class="btn btn-primary btn-full" data-action="confirmDraftSport">确认记入运动消耗</button>
-              </div>
-            ` : ''}
-          </div>
-
-          <!-- 游泳专属计算器 -->
-          <div class="sport-box swim">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <span style="font-size:14px;font-weight:800;">🏊‍♀️ 游泳消耗</span>
-              <div class="segmented">
-                <button class="seg-item ${ui.swimMode === 'time' ? 'active' : ''}" data-action="swimMode" data-mode="time">按时间</button>
-                <button class="seg-item ${ui.swimMode === 'distance' ? 'active' : ''}" data-action="swimMode" data-mode="distance">按距离</button>
-              </div>
+            <div class="action-pair">
+              <button class="btn btn-sun" data-action="aiEstimateCurrentSport">✨ AI精算</button>
+              <button id="btnConfirmSport" class="btn btn-primary" data-action="confirmCurrentSport">记入 +${curKcal} kcal</button>
             </div>
-            <div class="stroke-row">
-              ${SWIM_STROKES.map((st) => `
-                <button class="chip ${ui.swimStroke === st.id ? 'active' : ''}" style="padding:6px 12px;font-size:12px;" data-action="swimStroke" data-id="${st.id}">${st.name}</button>
-              `).join('')}
-            </div>
-            <div class="inline-row" style="margin-bottom:0;">
-              <input class="input" id="swimValInput" type="number" value="${ui.swimVal}" />
-              <span style="font-size:13px;color:var(--ink-2);flex-shrink:0;">${ui.swimMode === 'time' ? '分钟' : '米'}</span>
-              <button class="btn btn-sun" data-action="aiEstimateSwim" style="flex-shrink:0;">AI算</button>
-              <button class="btn btn-primary" data-action="addSwim" style="flex-shrink:0;">+${swimKcal}</button>
-            </div>
-          </div>
-
-          <div style="font-size:12px;color:var(--ink-3);margin:8px 0;">其他快捷运动</div>
-          <div class="quick-grid">
-            ${EXTRA_WORKOUTS.map((ex, idx) => `
-              <button class="quick-card" data-action="addExtraWorkout" data-idx="${idx}">
-                <strong>${esc(ex.name)}</strong>
-                <span>+${ex.cal} kcal</span>
-              </button>
-            `).join('')}
           </div>
         `}
       </div>
     </div>
   `;
+  bindSheetDragDismiss();
 }
 
 /* ==================== 弹层：双人实时同步抽屉 ==================== */
@@ -952,7 +1034,103 @@ function closeModal() {
   ui.restSec = 0;
   document.getElementById('modalHost').innerHTML = '';
   document.getElementById('tabBar').classList.remove('hidden');
+  document.getElementById('appRoot').classList.remove('sheet-open');
   render();
+}
+
+/* ==================== 4 项质感手势绑定 ==================== */
+// 弹窗跟手下拉关闭
+function bindSheetDragDismiss() {
+  const sheet = document.getElementById('activeSheet');
+  if (!sheet) return;
+  let startY = 0, dy = 0, tracking = false;
+  sheet.addEventListener('touchstart', (e) => {
+    if (sheet.scrollTop <= 2 && e.touches[0]) {
+      startY = e.touches[0].clientY;
+      dy = 0;
+      tracking = true;
+    }
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!tracking || !e.touches[0]) return;
+    dy = e.touches[0].clientY - startY;
+    if (dy > 8) {
+      sheet.style.transition = 'none';
+      sheet.style.transform = `translateY(${dy}px)`;
+      e.preventDefault();
+    }
+  }, { passive: false });
+  sheet.addEventListener('touchend', () => {
+    if (!tracking) return;
+    tracking = false;
+    sheet.style.transition = 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)';
+    if (dy > 110) {
+      sheet.style.transform = 'translateY(100%)';
+      setTimeout(closeModal, 200);
+    } else {
+      sheet.style.transform = 'translateY(0)';
+    }
+  });
+}
+
+// 饮食记录左滑露出删除
+function bindFoodSwipes() {
+  document.querySelectorAll('.swipe-item').forEach((wrap) => {
+    const row = wrap.querySelector('.log-row');
+    if (!row) return;
+    let sx = 0, dx = 0, moved = false;
+    row.addEventListener('touchstart', (e) => {
+      if (e.touches[0]) { sx = e.touches[0].clientX; dx = 0; moved = false; }
+    }, { passive: true });
+    row.addEventListener('touchmove', (e) => {
+      if (!e.touches[0]) return;
+      dx = e.touches[0].clientX - sx;
+      if (dx < -10) {
+        moved = true;
+        row.style.transition = 'none';
+        row.style.transform = `translateX(${Math.max(-76, dx)}px)`;
+      }
+    }, { passive: true });
+    row.addEventListener('touchend', () => {
+      if (!moved) return;
+      row.style.transition = '';
+      row.style.transform = dx < -38 ? 'translateX(-76px)' : 'translateX(0)';
+    });
+  });
+}
+
+// 体重曲线手指滑动逐日查数值
+function bindWeightScrubber() {
+  const wrap = document.getElementById('weightChartWrap');
+  const tip = document.getElementById('weightTooltip');
+  const line = document.getElementById('weightScrubLine');
+  if (!wrap || !tip || !line) return;
+  let pts = [];
+  try { pts = JSON.parse(wrap.dataset.points || '[]'); } catch (e) {}
+  if (!pts.length) return;
+
+  function showAt(clientX) {
+    const rect = wrap.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const idx = Math.round(ratio * (pts.length - 1));
+    const pt = pts[idx];
+    const xSvg = 18 + (idx / Math.max(1, pts.length - 1)) * 284;
+    line.setAttribute('x1', xSvg.toFixed(1));
+    line.setAttribute('x2', xSvg.toFixed(1));
+    line.setAttribute('opacity', '0.55');
+    tip.textContent = `${pt.date ? pt.date.slice(5) : '今天'} · ${pt.weight} kg`;
+    tip.style.left = `${Math.max(16, Math.min(84, (xSvg / 320) * 100))}%`;
+    tip.classList.add('show');
+  }
+  function hide() {
+    line.setAttribute('opacity', '0');
+    tip.classList.remove('show');
+  }
+  wrap.addEventListener('touchstart', (e) => e.touches[0] && showAt(e.touches[0].clientX), { passive: true });
+  wrap.addEventListener('touchmove', (e) => e.touches[0] && showAt(e.touches[0].clientX), { passive: true });
+  wrap.addEventListener('touchend', hide);
+  wrap.addEventListener('mousemove', (e) => e.buttons === 1 && showAt(e.clientX));
+  wrap.addEventListener('mouseleave', hide);
 }
 
 /* ==================== 事件委托 ==================== */
@@ -981,6 +1159,31 @@ document.addEventListener('click', async (e) => {
     s.dayMode = target.dataset.mode;
     saveState(s);
     return render();
+  }
+
+  if (act === 'tapMascot') {
+    const badge = document.getElementById('heroMascotBtn');
+    const bubble = document.getElementById('mascotBubble');
+    const sum = getTodaySummary();
+    const lines = sum.isOver
+      ? ['稍微超了一点，明天轻断碳水就好～', '去散步 20 分钟消消食吧 🌙']
+      : sum.proteinPct < 50
+      ? ['蛋白质还差一点，记得吃鸡胸或鸡蛋 🥚', '今天状态超稳，继续保持 ☀️']
+      : ['完美轻衡状态！给你点个赞 ✨', '稳稳掉秤中，今晚早点睡哦 💛'];
+    if (badge) {
+      badge.classList.remove('jelly');
+      void badge.offsetWidth;
+      badge.classList.add('jelly');
+      const r = badge.getBoundingClientRect();
+      spawnBurst(r.left + r.width / 2, r.top + 10, ['☀️', '✨', '💛']);
+    }
+    if (bubble) {
+      bubble.textContent = lines[Math.floor(Math.random() * lines.length)];
+      bubble.classList.add('show');
+      clearTimeout(bubble._t);
+      bubble._t = setTimeout(() => bubble.classList.remove('show'), 2600);
+    }
+    return;
   }
 
   if (act === 'openPartner') return openPartnerModal();
@@ -1089,78 +1292,68 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  if (act === 'aiEstimateSport') {
-    const name = document.getElementById('customSportName')?.value?.trim();
-    const mins = Number(document.getElementById('customSportMin')?.value) || 0;
-    if (!name || mins <= 0) return showToast('先输入运动名称和时长');
-    ui.customSportName = name;
-    ui.customSportMin = mins;
-    showToast('AI 结合你的身高体重计算中...');
-    const res = await estimateSportWithAI(`${name} ${mins}分钟`, s.profile);
-    if (res.ok) {
-      ui.draftSport = res;
-    } else {
-      const kcal = estimateSportKcal(name, mins, s.profile?.weightKg || 68);
-      ui.draftSport = { label: `${name} ${mins}分钟`, cal: kcal, tip: `${res.reason}（可手动微调）` };
-    }
+  if (act === 'pickSportPreset') {
+    ui.sportPreset = target.dataset.id;
+    ui.draftSport = null;
+    ui.sportVal = (ui.sportPreset === 'swim' && ui.swimMode === 'distance') ? 1000 : 35;
     return renderQuickLogModal();
   }
 
-  if (act === 'aiEstimateSwim') {
-    const val = Number(document.getElementById('swimValInput')?.value) || ui.swimVal;
+  if (act === 'aiEstimateCurrentSport') {
     const stroke = SWIM_STROKES.find((x) => x.id === ui.swimStroke) || SWIM_STROKES[0];
-    const unit = ui.swimMode === 'time' ? `${val}分钟` : `${val}米`;
-    showToast('AI 结合身高体重精算游泳消耗...');
-    const res = await estimateSportWithAI(`游泳（${stroke.name} ${unit}）`, s.profile);
+    let desc = '';
+    if (ui.sportPreset === 'swim') {
+      desc = `游泳（${stroke.name} ${ui.sportVal}${ui.swimMode === 'time' ? '分钟' : '米'}）`;
+    } else if (ui.sportPreset === 'custom') {
+      const n = document.getElementById('customSportName')?.value?.trim() || ui.customSportName;
+      if (!n) return showToast('先输入运动名称');
+      ui.customSportName = n;
+      desc = `${n} ${ui.sportVal}分钟`;
+    } else {
+      const labelMap = { run: '慢跑', badminton: '羽毛球', bike: '骑行' };
+      desc = `${labelMap[ui.sportPreset] || '运动'} ${ui.sportVal}分钟`;
+    }
+    showToast('AI 结合身高体重精算中...');
+    const res = await estimateSportWithAI(desc, s.profile);
     if (res.ok) {
       ui.draftSport = res;
     } else {
-      const kcal = calcSwimKcal(ui.swimStroke, ui.swimMode, val, s.profile?.weightKg || 65);
-      ui.draftSport = { label: `${stroke.name} ${unit}`, cal: kcal, tip: `${res.reason}（可微调）` };
+      ui.draftSport = { label: desc, cal: calcCurrentSportKcal(s), tip: '公式估算' };
     }
     return renderQuickLogModal();
   }
 
-  if (act === 'confirmDraftSport') {
-    const label = document.getElementById('draftSportLabel')?.value?.trim() || ui.draftSport?.label || '运动';
-    const cal = Math.max(1, Math.round(Number(document.getElementById('draftSportCal')?.value) || ui.draftSport?.cal || 0));
+  if (act === 'confirmCurrentSport') {
+    const stroke = SWIM_STROKES.find((x) => x.id === ui.swimStroke) || SWIM_STROKES[0];
+    let label = ui.draftSport?.label;
+    if (!label) {
+      if (ui.sportPreset === 'swim') label = `${stroke.name} ${ui.sportVal}${ui.swimMode === 'time' ? '分钟' : '米'}`;
+      else if (ui.sportPreset === 'custom') label = `${document.getElementById('customSportName')?.value?.trim() || ui.customSportName || '运动'} ${ui.sportVal}分钟`;
+      else label = `${({ run: '慢跑', badminton: '羽毛球', bike: '骑行' })[ui.sportPreset] || '运动'} ${ui.sportVal}分钟`;
+    }
+    const cal = ui.draftSport ? ui.draftSport.cal : calcCurrentSportKcal(s);
     addBurnCal(cal, label);
+    launchConfetti();
     showToast(`已记入 ${label} +${cal} kcal`);
     return closeModal();
   }
 
   if (act === 'swimMode') {
     ui.swimMode = target.dataset.mode;
-    ui.swimVal = ui.swimMode === 'time' ? 45 : 1000;
+    ui.draftSport = null;
+    ui.sportVal = ui.swimMode === 'time' ? 45 : 1000;
     return renderQuickLogModal();
   }
 
   if (act === 'swimStroke') {
     ui.swimStroke = target.dataset.id;
+    ui.draftSport = null;
     return renderQuickLogModal();
   }
 
-  if (act === 'addSwim') {
-    const val = Number(document.getElementById('swimValInput')?.value) || ui.swimVal;
-    const stroke = SWIM_STROKES.find((x) => x.id === ui.swimStroke) || SWIM_STROKES[0];
-    const kcal = calcSwimKcal(ui.swimStroke, ui.swimMode, val, s.profile?.weightKg || 65);
-    const unit = ui.swimMode === 'time' ? `${val}分钟` : `${val}米`;
-    addBurnCal(kcal, `${stroke.name} ${unit}`);
-    showToast(`已记入游泳 +${kcal} kcal`);
-    return closeModal();
-  }
-
-  if (act === 'addExtraWorkout') {
-    const ex = EXTRA_WORKOUTS[Number(target.dataset.idx)];
-    if (ex) {
-      addBurnCal(ex.cal, ex.name);
-      showToast(`已记入 ${ex.name}`);
-      closeModal();
-    }
-    return;
-  }
-
   if (act === 'delFood') {
+    const rowEl = target.closest('.swipe-item') || target.closest('.log-row');
+    if (rowEl) spawnDissolve(rowEl.getBoundingClientRect());
     removeFoodLog(target.dataset.id);
     showToast('已删除');
     return render();
@@ -1282,6 +1475,7 @@ document.addEventListener('click', async (e) => {
     if (tpl) {
       s.workoutStatus = 'done';
       addBurnCal(tpl.estCal, tpl.title.split(' · ')[0]);
+      launchConfetti();
       showToast(`训练完成！+${tpl.estCal} kcal`);
     }
     return closeModal();
@@ -1319,29 +1513,26 @@ document.addEventListener('click', async (e) => {
   }
 });
 
-// 输入框实时计算自定义运动与游泳消耗
+// 精密刻度滑尺与自定义运动实时刷新
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'customSportName') {
+  if (e.target.id === 'sportRangeSlider') {
+    ui.sportVal = Number(e.target.value) || 0;
+    ui.draftSport = null;
+    const k = calcCurrentSportKcal(getState());
+    const numEl = document.getElementById('dialBigVal');
+    const badgeEl = document.getElementById('dialKcalBadge');
+    const btnEl = document.getElementById('btnConfirmSport');
+    if (numEl) numEl.textContent = ui.sportVal;
+    if (badgeEl) badgeEl.textContent = `约消耗 +${k} kcal`;
+    if (btnEl) btnEl.textContent = `记入 +${k} kcal`;
+  } else if (e.target.id === 'customSportName') {
     ui.customSportName = e.target.value;
-    const btn = document.querySelector('[data-action="aiEstimateSport"]');
-    if (btn) {
-      const k = ui.customSportName.trim() ? estimateSportKcal(ui.customSportName, ui.customSportMin, getState().profile?.weightKg || 68) : 0;
-      btn.textContent = `✨ AI 结合身高体重算消耗${k > 0 ? `（约 +${k}）` : ''}`;
-    }
-  } else if (e.target.id === 'customSportMin') {
-    ui.customSportMin = Number(e.target.value) || 0;
-    const btn = document.querySelector('[data-action="aiEstimateSport"]');
-    if (btn) {
-      const k = ui.customSportName.trim() ? estimateSportKcal(ui.customSportName, ui.customSportMin, getState().profile?.weightKg || 68) : 0;
-      btn.textContent = `✨ AI 结合身高体重算消耗${k > 0 ? `（约 +${k}）` : ''}`;
-    }
-  } else if (e.target.id === 'swimValInput') {
-    ui.swimVal = Number(e.target.value) || 0;
-    const btn = document.querySelector('[data-action="addSwim"]');
-    if (btn) {
-      const k = calcSwimKcal(ui.swimStroke, ui.swimMode, ui.swimVal, getState().profile?.weightKg || 65);
-      btn.textContent = `+${k}`;
-    }
+    ui.draftSport = null;
+    const k = calcCurrentSportKcal(getState());
+    const badgeEl = document.getElementById('dialKcalBadge');
+    const btnEl = document.getElementById('btnConfirmSport');
+    if (badgeEl) badgeEl.textContent = `约消耗 +${k} kcal`;
+    if (btnEl) btnEl.textContent = `记入 +${k} kcal`;
   }
 });
 
