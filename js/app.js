@@ -34,7 +34,8 @@ const ui = {
   restSec: 0,
   showExPicker: false,
   pickerPart: '全部',
-  lastRemainCal: null
+  lastRemainCal: null,
+  deckOrder: ['workout', 'partner', 'diet']
 };
 
 let demoTimer = null;
@@ -92,7 +93,8 @@ function updateTheme() {
 }
 
 const TAB_ORDER = ['today', 'plan', 'growth', 'profile'];
-const TAB_TO_SLOT = { today: 0, plan: 1, growth: 2, profile: 3 };
+const TAB_TO_SLOT = { today: 0, plan: 1, growth: 3, profile: 4 };
+const SLOT_TO_TAB = { 0: 'today', 1: 'plan', 3: 'growth', 4: 'profile' };
 let lastSliderSlot = 0;
 
 function moveGlassSlider(slot, animate = true) {
@@ -192,9 +194,20 @@ function render() {
   if (ui.tab === 'today') {
     const prev = ui.lastRemainCal;
     root.innerHTML = renderToday();
-    const cur = getTodaySummary().remainCal;
+    bindCardDeckPhysics();
+    const cur = getTodaySummary().deficit;
     if (prev !== null && prev !== cur) {
-      animateRollNumber(document.getElementById('heroRemainNum'), prev, cur);
+      const el = document.getElementById('heroDeficitNum');
+      if (el) {
+        const start = performance.now();
+        const frame = (now) => {
+          const p = Math.min(1, (now - start) / 480);
+          const v = Math.round(prev + (cur - prev) * (1 - Math.pow(1 - p, 3)));
+          el.textContent = v >= 0 ? `-${v}` : `+${Math.abs(v)}`;
+          if (p < 1) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      }
     }
     ui.lastRemainCal = cur;
   } else if (ui.tab === 'plan') {
@@ -207,29 +220,148 @@ function render() {
   }
 }
 
-/* ==================== 1. 今日页（大卡片多巴胺 Bento 架构） ==================== */
+/* ==================== 1. 今日页（巨型海报排版 + 圆环营养素 + 60fps 叠卡） ==================== */
+function renderMacroRing(id, val, goal, pct, label, c1, c2) {
+  const r = 31;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - Math.max(0.04, Math.min(1, pct / 100)));
+  return `
+    <div class="mr-item">
+      <div class="mr-svg-wrap">
+        <svg class="mr-svg" viewBox="0 0 78 78">
+          <defs>
+            <linearGradient id="grad_${id}" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="${c1}" />
+              <stop offset="100%" stop-color="${c2}" />
+            </linearGradient>
+          </defs>
+          <circle class="mr-track" cx="39" cy="39" r="${r}" />
+          <circle class="mr-prog" cx="39" cy="39" r="${r}"
+            stroke="url(#grad_${id})"
+            stroke-dasharray="${circ.toFixed(1)}"
+            stroke-dashoffset="${offset.toFixed(1)}" />
+        </svg>
+        <div class="mr-val">${val}g<small>/${goal}g</small></div>
+      </div>
+      <div class="mr-label">${label}</div>
+    </div>
+  `;
+}
+
+function renderMiniRing(pct, color = '#FFFFFF') {
+  const r = 14;
+  const circ = 2 * Math.PI * r;
+  const offset = circ * (1 - Math.max(0.08, Math.min(1, pct / 100)));
+  return `
+    <svg class="pd-mini-ring" viewBox="0 0 38 38">
+      <circle cx="19" cy="19" r="${r}" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="4.5" />
+      <circle cx="19" cy="19" r="${r}" fill="none" stroke="${color}" stroke-width="4.5" stroke-linecap="round"
+        stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
+    </svg>
+  `;
+}
+
 function renderToday() {
   const s = getState();
   const summary = getTodaySummary();
   const todayIdx = getTodayPlanIndex();
-  const weekDates = getWeekDates();
   const now = new Date();
   const dateHeader = `${now.getMonth() + 1}月${now.getDate()}日 · ${getTodayDowLabel()}`;
 
-  const selDay = s.weekPlan[ui.selectedDay] || s.weekPlan[todayIdx];
-  const selTpl = selDay.key ? s.workoutTemplates[selDay.key] : null;
-  const isTodaySelected = ui.selectedDay === todayIdx;
-  const isRest = !selTpl || (isTodaySelected && (s.workoutStatus === 'rest' || s.workoutStatus === 'postponed'));
-  const workoutTitle = isRest ? '休息恢复' : selTpl.title.split(' · ')[0];
-  const workoutSub = isRest ? '可游泳或拉伸' : `${selTpl.items.length} 动作 · ${selTpl.estMin}m`;
+  const todayPlan = s.weekPlan[todayIdx] || s.weekPlan[0];
+  const todayTpl = todayPlan.key ? s.workoutTemplates[todayPlan.key] : null;
+  const isRest = !todayTpl || s.workoutStatus === 'rest' || s.workoutStatus === 'postponed';
+  const workoutTitle = isRest ? '休息恢复日' : todayTpl.title;
+  const workoutSub = isRest ? '建议轻松游泳或 15 分钟拉伸' : `${todayTpl.items.length} 个动作 · 预计 ${todayTpl.estMin} 分钟`;
 
   const partner = getCachedPartner();
   const roleId = getRole() || 'husband';
   const roleCfg = ROLES[roleId] || ROLES.husband;
-  const partnerChar = (partner?.name || roleCfg.partnerLabel).slice(0, 1);
-  const coupleText = partner?.isToday
-    ? (partner.note || `${partner.name} · +${partner.burnCal}kcal`)
-    : `${roleCfg.partnerLabel}待打卡`;
+  const partnerName = partner?.name || roleCfg.partnerLabel;
+  const partnerChar = partnerName.slice(0, 1);
+  const partnerBurn = partner?.isToday ? (Number(partner.burnCal) || 0) : 0;
+  const partnerEaten = partner?.isToday ? (Number(partner.eatenCal) || 0) : 0;
+  const partnerNote = partner?.isToday
+    ? (partner.note || (partnerBurn > 0 ? `今日已消耗 +${partnerBurn} kcal` : '已同步今日动态'))
+    : `等待${partnerName}打卡`;
+
+  const deficitSign = summary.deficit >= 0 ? `-${summary.deficit}` : `+${Math.abs(summary.deficit)}`;
+  const deficitLabel = summary.deficit >= 0 ? '今日热量缺口' : '今日热量盈余';
+
+  const cardMap = {
+    workout: `
+      <div class="deck-card theme-volt" data-card="workout" data-pos="${ui.deckOrder.indexOf('workout')}">
+        <svg class="dc-watermark" viewBox="0 0 120 120" fill="none">
+          <circle cx="60" cy="60" r="46" stroke="#111318" stroke-width="14"/>
+          <circle cx="60" cy="60" r="24" stroke="#111318" stroke-width="8" stroke-dasharray="14 10"/>
+        </svg>
+        <div class="dc-peek-bar">
+          <span class="dc-tag">${s.workoutStatus === 'done' ? '今日训练 · 已完成 ✓' : `今日训练 · ${getTodayDowLabel()}`}</span>
+          <span class="dc-peek-hint">${isRest ? '自由活动' : `${todayTpl.estMin}min`}</span>
+        </div>
+        <div>
+          <div class="dc-main-title">${esc(workoutTitle)}</div>
+          <div class="dc-sub">${esc(workoutSub)}</div>
+        </div>
+        <div class="dc-footer">
+          <div class="couple-stack" data-action="bringCard" data-card="partner">
+            <div class="cs-avatars">
+              <span class="cs-av" style="overflow:hidden;">${renderAvatarContent(s.profile, roleId)}</span>
+              <span class="cs-av partner">${esc(partnerChar)}</span>
+            </div>
+            <span class="cs-text">${esc(partnerName)} · +${partnerBurn} kcal</span>
+          </div>
+          <button class="dc-go-btn" data-action="${isRest ? 'goPlan' : 'startWorkout'}" data-key="${todayPlan.key || ''}" aria-label="开始训练">→</button>
+        </div>
+      </div>
+    `,
+    partner: `
+      <div class="deck-card theme-coral" data-card="partner" data-pos="${ui.deckOrder.indexOf('partner')}">
+        <div class="dc-peek-bar">
+          <span class="dc-tag">${esc(partnerName)}今日 · 消耗 +${partnerBurn}</span>
+          <button class="dc-poke-btn" data-action="quickPoke">贴贴 ♥</button>
+        </div>
+        <div class="partner-dual-row">
+          <div class="pd-box">
+            ${renderMiniRing(Math.min(100, Math.round((partnerBurn / 450) * 100)), '#FFF3B0')}
+            <div>
+              <div class="pd-k">运动消耗</div>
+              <div class="pd-v">+${partnerBurn}</div>
+            </div>
+          </div>
+          <div class="pd-box">
+            ${renderMiniRing(Math.min(100, Math.round((partnerEaten / 1600) * 100)), '#FFFFFF')}
+            <div>
+              <div class="pd-k">今日摄入</div>
+              <div class="pd-v">${partnerEaten}</div>
+            </div>
+          </div>
+        </div>
+        <div class="dc-footer">
+          <span class="dc-sub" style="opacity:0.92;">${esc(partnerNote)}</span>
+          <button class="dc-go-btn" data-action="openPartner" aria-label="双人看板">→</button>
+        </div>
+      </div>
+    `,
+    diet: `
+      <div class="deck-card theme-ink" data-card="diet" data-pos="${ui.deckOrder.indexOf('diet')}">
+        <div class="dc-peek-bar">
+          <span class="dc-tag">今日饮食 · ${(s.foodLogs || []).length} 餐</span>
+          <span class="dc-peek-hint">目标 ${summary.targetCal} kcal</span>
+        </div>
+        <div>
+          <div class="dc-main-title">${summary.eatenCal} <small style="font-size:16px;opacity:0.7;">kcal</small></div>
+          <div class="dc-sub">蛋白 ${summary.protein}g · 碳水 ${summary.carb}g · 脂肪 ${summary.fat}g</div>
+        </div>
+        <div class="dc-footer">
+          <button class="dc-poke-btn" style="color:#111318;background:#CBFF33;" data-action="openQuickLog" data-tab="diet">拍一餐 / 记饮食</button>
+          <button class="dc-go-btn" data-action="openDietStudio" aria-label="查看饮食账本">→</button>
+        </div>
+      </div>
+    `
+  };
+
+  const labels = { workout: '今日训练', partner: `${partnerName}今日`, diet: '今日饮食' };
 
   return `
     <!-- 极简顶栏 -->
@@ -242,113 +374,180 @@ function renderToday() {
         <div class="hh-date">${dateHeader}</div>
       </div>
       <button class="hh-icon-btn" data-action="openQuickLog" data-tab="diet" aria-label="拍一餐">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
           <circle cx="12" cy="13" r="3.5"/>
         </svg>
       </button>
     </header>
 
-    <!-- 紫色 Hero 能量大卡（内置双人头像叠层 + 3D 几何圆环雕塑） -->
-    <section class="hero-banner anim-in d1" data-action="openPartner">
-      <div class="hb-left">
-        <div class="hb-eyebrow">${summary.isOver ? '今日已超出' : '今日还可摄入'}</div>
-        <div class="hb-num-row">
-          <span id="heroRemainNum" class="hb-num">${summary.remainCal}</span>
-          <span class="hb-unit">kcal</span>
-        </div>
-        <div class="couple-stack">
-          <div class="cs-avatars">
-            <span class="cs-av" style="overflow:hidden;">${renderAvatarContent(s.profile, roleId)}</span>
-            <span class="cs-av partner">${esc(partnerChar)}</span>
-          </div>
-          <span class="cs-text">${esc(coupleText)}</span>
+    <!-- 巨型海报级粗体：今日热量缺口 -->
+    <section class="deficit-hero anim-in d1">
+      <div class="dh-top-row">
+        <div class="dh-eyebrow">
+          <span class="dh-dot ${summary.deficit < 0 ? 'over' : ''}"></span>
+          <span>${deficitLabel}</span>
         </div>
       </div>
-      <div class="hb-art">${artHeroRings()}</div>
-    </section>
-
-    <!-- 7 天纯黑反转竖向胶囊周历 -->
-    <section class="week-capsules anim-in d2">
-      ${s.weekPlan.map((d, idx) => `
-        <button class="wc-pill ${d.key ? 'has-work' : ''} ${idx === ui.selectedDay ? 'active' : ''}" data-action="selectHomeDay" data-idx="${idx}">
-          <span class="wc-dow">${d.dow}</span>
-          <span class="wc-num">${weekDates[idx]}</span>
-          <span class="wc-dot"></span>
-        </button>
-      `).join('')}
-    </section>
-
-    <!-- 不对称 1 + 2 多巴胺大卡片 Bento 网格 -->
-    <div class="sec-title anim-in d3">
-      <span>今日看板</span>
-      <span style="font-size:12px;font-weight:700;color:var(--ink-3);">消耗 +${summary.burnCal} kcal</span>
-    </div>
-
-    <section class="bento-asym anim-in d3">
-      <!-- 左侧全高暖杏橙大卡：训练 -->
-      <div class="big-card bc-tall" data-action="${isRest ? 'goPlan' : 'startWorkout'}" data-key="${selDay.key || ''}">
-        <div>
-          <div class="bc-top">
-            <span class="bc-tag">${isTodaySelected && s.workoutStatus === 'done' ? '已完成 ✓' : `周${selDay.dow}`}</span>
-            <span class="bc-arrow">↗</span>
-          </div>
-          <div class="bc-title">${esc(workoutTitle)}</div>
-          <div class="bc-meta">${esc(workoutSub)}</div>
-        </div>
-        <div class="bc-art-wrap">${artFineWorkout(isRest)}</div>
+      <div class="dh-big-row">
+        <span id="heroDeficitNum" class="dh-num">${deficitSign}</span>
+        <span class="dh-unit">kcal</span>
       </div>
-
-      <!-- 右上冰蓝大卡：饮食（点击丝滑展开完整饮食账本与 32 套参考） -->
-      <div class="big-card bc-sky" data-action="openDietStudio">
-        <div>
-          <div class="bc-top">
-            <span class="bc-tag">饮食 · ${(s.foodLogs || []).length}餐</span>
-            <span class="bc-arrow">↗</span>
-          </div>
-          <div class="bc-title">${summary.eatenCal} <small style="font-size:12px;font-weight:700;opacity:0.7;">kcal</small></div>
-          <div class="bc-meta">蛋白 ${summary.protein}g</div>
-        </div>
-        <div style="position:absolute;right:6px;bottom:2px;width:68px;height:56px;opacity:0.92;">${artFineDiet()}</div>
-      </div>
-
-      <!-- 右下洋红粉卡：3 枚白圈极速动作 -->
-      <div class="big-card bc-orchid">
-        <button class="orchid-btn" data-action="openQuickLog" data-tab="diet" title="拍一餐">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
-            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-            <circle cx="12" cy="13" r="3.5"/>
-          </svg>
-        </button>
-        <button class="orchid-btn" data-action="openQuickLog" data-tab="exercise" title="记运动">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
-            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-          </svg>
-        </button>
-        <button class="orchid-btn" data-action="quickPoke" title="贴贴TA">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
-            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-          </svg>
-        </button>
+      <div class="dh-pills">
+        <span class="dh-pill dark">总消耗 ${summary.totalBurn}</span>
+        <span class="dh-pill glass">已摄入 ${summary.eatenCal}</span>
+        ${summary.burnCal > 0 ? `<span class="dh-pill glass">运动 +${summary.burnCal}</span>` : ''}
       </div>
     </section>
 
-    <!-- 极简三大营养素条 -->
-    <section class="macro-strip anim-in d4">
-      <div class="ms-pill">
-        <div class="ms-top"><span class="ms-k">蛋白</span><span class="ms-v">${summary.protein}g</span></div>
-        <div class="ms-track"><div class="ms-fill f-p" style="width:${summary.proteinPct}%"></div></div>
+    <!-- 悬浮液态玻璃三大营养素圆环舱 -->
+    <section class="macro-ring-bar anim-in d2" data-action="openDietStudio">
+      ${renderMacroRing('p', summary.protein, summary.proteinGoal, summary.proteinPct, '蛋白质', '#4E6BFF', '#7C5CFF')}
+      ${renderMacroRing('c', summary.carb, summary.carbGoal, summary.carbPct, '碳水', '#FF8C37', '#FF5B45')}
+      ${renderMacroRing('f', summary.fat, summary.fatGoal, summary.fatPct, '脂肪', '#00C9A7', '#38BDF8')}
+    </section>
+
+    <!-- 60fps.design 物理弹簧 3 卡堆叠舞台（左右滑动或点露边切卡） -->
+    <section class="deck-section anim-in d3">
+      <div id="deckStage" class="deck-stage">
+        ${ui.deckOrder.map((id) => cardMap[id]).join('')}
       </div>
-      <div class="ms-pill">
-        <div class="ms-top"><span class="ms-k">碳水</span><span class="ms-v">${summary.carb}g</span></div>
-        <div class="ms-track"><div class="ms-fill f-c" style="width:${summary.carbPct}%"></div></div>
-      </div>
-      <div class="ms-pill">
-        <div class="ms-top"><span class="ms-k">脂肪</span><span class="ms-v">${summary.fat}g</span></div>
-        <div class="ms-track"><div class="ms-fill f-f" style="width:${summary.fatPct}%"></div></div>
+      <div class="deck-switcher">
+        ${['workout', 'partner', 'diet'].map((id) => `
+          <button class="ds-pill ${ui.deckOrder[0] === id ? 'active' : ''}" data-action="bringCard" data-card="${id}">${esc(labels[id])}</button>
+        `).join('')}
       </div>
     </section>
   `;
+}
+
+/* ==================== 60fps.design 卡片堆叠物理弹簧引擎 ==================== */
+function bringDeckCardToFront(cardId) {
+  const idx = ui.deckOrder.indexOf(cardId);
+  if (idx <= 0) return;
+  ui.deckOrder = [...ui.deckOrder.slice(idx), ...ui.deckOrder.slice(0, idx)];
+  syncDeckPositions();
+}
+
+function cycleDeckForward(dir = -1) {
+  const stage = document.getElementById('deckStage');
+  const front = stage?.querySelector('.deck-card[data-pos="0"]');
+  if (front) {
+    front.style.transition = 'transform 0.28s cubic-bezier(0.32, 0, 0.67, 0), opacity 0.24s ease';
+    front.style.transform = `translate3d(${dir * 340}px, 18px, 0) rotate(${dir * 16}deg) scale(0.92)`;
+    front.style.opacity = '0';
+  }
+  setTimeout(() => {
+    ui.deckOrder = [...ui.deckOrder.slice(1), ui.deckOrder[0]];
+    if (front) {
+      front.style.transition = 'none';
+      front.style.opacity = '';
+      front.style.transform = '';
+    }
+    syncDeckPositions();
+  }, 220);
+}
+
+function syncDeckPositions() {
+  const stage = document.getElementById('deckStage');
+  if (!stage) return;
+  stage.querySelectorAll('.deck-card').forEach((card) => {
+    const pos = ui.deckOrder.indexOf(card.dataset.card);
+    card.dataset.pos = String(pos);
+    card.classList.remove('dragging');
+    card.style.transition = '';
+    card.style.transform = '';
+    card.style.opacity = '';
+  });
+  document.querySelectorAll('.deck-switcher .ds-pill').forEach((pill) => {
+    pill.classList.toggle('active', pill.dataset.card === ui.deckOrder[0]);
+  });
+}
+
+function bindCardDeckPhysics() {
+  const stage = document.getElementById('deckStage');
+  if (!stage) return;
+
+  let activeCard = null;
+  let startX = 0, startY = 0, dx = 0, dy = 0;
+  let isDragging = false;
+  let startTime = 0;
+
+  function onStart(e) {
+    const card = e.target.closest('.deck-card');
+    if (!card) return;
+    // 如果点的是内部按钮，交给 click 处理
+    if (e.target.closest('button')) return;
+    // 如果点的是露边的后方卡片，直接弹簧翻到最前！
+    if (card.dataset.pos !== '0') {
+      bringDeckCardToFront(card.dataset.card);
+      return;
+    }
+    const pt = e.touches ? e.touches[0] : e;
+    activeCard = card;
+    startX = pt.clientX;
+    startY = pt.clientY;
+    dx = 0;
+    dy = 0;
+    isDragging = false;
+    startTime = performance.now();
+  }
+
+  function onMove(e) {
+    if (!activeCard) return;
+    const pt = e.touches ? e.touches[0] : e;
+    dx = pt.clientX - startX;
+    dy = pt.clientY - startY;
+    if (!isDragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+      isDragging = true;
+      activeCard.classList.add('dragging');
+      stage.querySelectorAll('.deck-card:not([data-pos="0"])').forEach((c) => c.classList.add('dragging'));
+    }
+    if (!isDragging) return;
+    if (e.cancelable) e.preventDefault();
+
+    const rot = Math.max(-18, Math.min(18, dx * 0.048));
+    activeCard.style.transform = `translate3d(${dx}px, ${dy * 0.22}px, 0) rotate(${rot}deg)`;
+
+    // 60fps 景深联动：后面两张卡随拖拽进度实时上浮放大！
+    const p = Math.min(1, Math.abs(dx) / 140);
+    const c1 = stage.querySelector('.deck-card[data-pos="1"]');
+    const c2 = stage.querySelector('.deck-card[data-pos="2"]');
+    if (c1) {
+      const y1 = -38 + 38 * p;
+      const s1 = 0.94 + 0.06 * p;
+      c1.style.transform = `translate3d(0, ${y1.toFixed(1)}px, 0) scale(${s1.toFixed(3)})`;
+    }
+    if (c2) {
+      const y2 = -70 + 32 * p;
+      const s2 = 0.88 + 0.06 * p;
+      c2.style.transform = `translate3d(0, ${y2.toFixed(1)}px, 0) scale(${s2.toFixed(3)})`;
+    }
+  }
+
+  function onEnd() {
+    if (!activeCard) return;
+    const card = activeCard;
+    activeCard = null;
+    if (!isDragging) return;
+
+    const dt = Math.max(1, performance.now() - startTime);
+    const velocity = Math.abs(dx) / dt;
+    if (Math.abs(dx) > 72 || velocity > 0.45) {
+      cycleDeckForward(dx >= 0 ? 1 : -1);
+    } else {
+      card.classList.remove('dragging');
+      syncDeckPositions();
+    }
+  }
+
+  stage.addEventListener('touchstart', onStart, { passive: true });
+  stage.addEventListener('touchmove', onMove, { passive: false });
+  stage.addEventListener('touchend', onEnd);
+  stage.addEventListener('touchcancel', onEnd);
+  stage.addEventListener('mousedown', onStart);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onEnd);
 }
 
 /* ==================== 2. 计划页（垂直巨型大卡片 · 对标 0101 Your Tasks） ==================== */
@@ -1233,6 +1432,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'goProfile') { ui.tab = 'profile'; return render(); }
   if (act === 'goPlan') { ui.tab = 'plan'; return render(); }
   if (act === 'selectHomeDay') { ui.selectedDay = Number(target.dataset.idx); return render(); }
+  if (act === 'bringCard') { bringDeckCardToFront(target.dataset.card); return; }
   if (act === 'openPartner') return openPartnerModal();
   if (act === 'openDietStudio') return openDietStudioModal();
   if (act === 'openBodySheet') return openBodySheet();
@@ -1506,26 +1706,30 @@ function switchToTab(tabName, animate = true) {
 
   function calcSlotAndPx(clientX) {
     const rect = track.getBoundingClientRect();
-    const pad = 5, innerW = rect.width - pad * 2, slotW = innerW / 4;
+    const pad = 6, innerW = rect.width - pad * 2, slotW = innerW / 5;
     let rawLeft = clientX - rect.left - pad - slotW / 2;
-    const maxLeft = slotW * 3;
+    const maxLeft = slotW * 4;
     if (rawLeft < 0) rawLeft *= 0.25;
     if (rawLeft > maxLeft) rawLeft = maxLeft + (rawLeft - maxLeft) * 0.25;
-    const slot = Math.max(0, Math.min(3, Math.floor((clientX - rect.left - pad) / slotW)));
+    const rawSlot = Math.max(0, Math.min(4, Math.floor((clientX - rect.left - pad) / slotW)));
+    const slot = rawSlot === 2 ? (activeSlot <= 1 ? 1 : 3) : rawSlot;
     return { rawLeft, slot };
   }
 
-  function onStart(clientX) { isDown = true; hasDragged = false; startX = clientX; activeSlot = TAB_TO_SLOT[ui.tab] ?? 0; }
+  function onStart(clientX, target) {
+    if (target?.closest?.('.tab-fab')) return;
+    isDown = true; hasDragged = false; startX = clientX; activeSlot = TAB_TO_SLOT[ui.tab] ?? 0;
+  }
   function onMove(clientX) {
     if (!isDown) return;
     if (!hasDragged && Math.abs(clientX - startX) > 6) { hasDragged = true; slider.classList.add('dragging'); }
     if (!hasDragged) return;
     const { rawLeft, slot } = calcSlotAndPx(clientX);
-    slider.style.transform = `translate3d(${rawLeft}px, 0, 0) scale(1.13, 1.15)`;
-    if (slot !== activeSlot) {
+    slider.style.transform = `translate3d(${rawLeft}px, 0, 0) scale(1.08, 1.08)`;
+    if (slot !== activeSlot && SLOT_TO_TAB[slot]) {
       activeSlot = slot;
-      document.querySelectorAll('#tabTrack .tab-item').forEach((b, i) => b.classList.toggle('active', i === slot));
-      const nextTab = TAB_ORDER[slot];
+      const nextTab = SLOT_TO_TAB[slot];
+      document.querySelectorAll('#tabTrack .tab-item').forEach((b) => b.classList.toggle('active', b.dataset.tab === nextTab));
       if (nextTab && nextTab !== ui.tab) { ui.tab = nextTab; render(); }
     }
   }
@@ -1540,11 +1744,11 @@ function switchToTab(tabName, animate = true) {
     }
   }
 
-  track.addEventListener('touchstart', (e) => e.touches[0] && onStart(e.touches[0].clientX), { passive: true });
+  track.addEventListener('touchstart', (e) => e.touches[0] && onStart(e.touches[0].clientX, e.target), { passive: true });
   track.addEventListener('touchmove', (e) => { if (e.touches[0]) { onMove(e.touches[0].clientX); if (hasDragged) e.preventDefault(); } }, { passive: false });
   track.addEventListener('touchend', onEnd);
   track.addEventListener('touchcancel', onEnd);
-  track.addEventListener('mousedown', (e) => onStart(e.clientX));
+  track.addEventListener('mousedown', (e) => onStart(e.clientX, e.target));
   window.addEventListener('mousemove', (e) => onMove(e.clientX));
   window.addEventListener('mouseup', onEnd);
   track.addEventListener('click', (e) => {

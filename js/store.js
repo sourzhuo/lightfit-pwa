@@ -250,16 +250,26 @@ export function getTodaySummary() {
     targetCal = s.targets.restDayCal;
   }
 
-  const remainCal = targetCal + (s.burnCal || 0) - eatenCal;
+  const tdee = s.targets?.tdee || 2000;
+  const burnCal = s.burnCal || 0;
+  const totalBurn = tdee + burnCal;
+  const deficit = totalBurn - eatenCal; // 正数=有热量缺口(减脂中)，负数=热量盈余
+  const remainCal = targetCal + burnCal - eatenCal;
   return {
+    tdee,
+    totalBurn,
+    deficit,
     targetCal,
-    burnCal: s.burnCal || 0,
+    burnCal,
     eatenCal,
     remainCal,
     isOver: remainCal < 0,
     protein,
     carb,
     fat,
+    proteinGoal: s.targets?.proteinG || 120,
+    carbGoal: s.targets?.carbG || 180,
+    fatGoal: s.targets?.fatG || 55,
     proteinPct: Math.min(100, Math.round((protein / Math.max(1, s.targets.proteinG)) * 100)),
     carbPct: Math.min(100, Math.round((carb / Math.max(1, s.targets.carbG)) * 100)),
     fatPct: Math.min(100, Math.round((fat / Math.max(1, s.targets.fatG)) * 100))
