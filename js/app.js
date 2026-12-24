@@ -295,7 +295,6 @@ function renderToday() {
           <div class="wh-greet">${getGreetingPrefix()}，${esc(s.profile?.nickname || roleCfg.label)}</div>
           <div class="wh-date-row">
             <span class="wh-date">${dateHeader}</span>
-            <button class="wh-theme-chip" data-action="cycleTheme">换背景 · ${esc(curTheme.name)}</button>
           </div>
         </div>
         <div class="wh-avatar" data-action="goProfile">
@@ -346,7 +345,7 @@ function renderToday() {
 
         <div class="hd-wife-card" data-action="openPartner">
           <div class="hd-wife-head">
-            <span class="hd-wife-av">${esc(partnerChar)}</span>
+            <span class="hd-wife-av" style="overflow:hidden;padding:0;"><img src="./assets/avatars/${roleId === 'wife' ? 'boy3d' : 'girl3d'}.png" alt="${esc(partnerName)}" style="width:100%;height:100%;object-fit:cover;display:block;" /></span>
             <span>${esc(partnerName)}今日</span>
           </div>
           <div class="hd-wife-stats">

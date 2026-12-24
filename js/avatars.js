@@ -3,6 +3,17 @@
  */
 
 export const CARTOON_AVATARS = [
+  // 2 款 3D 软萌黏土风默认头像（1:1 取自终版设计稿）
+  {
+    id: 'm3d', gender: 'male', name: '3D 眼镜男', bg: '#FDE8EE',
+    img: './assets/avatars/boy3d.png',
+    svg: `<img src="./assets/avatars/boy3d.png" alt="3D 眼镜男" />`
+  },
+  {
+    id: 'f3d', gender: 'female', name: '3D 甜美妹', bg: '#FEEAD6',
+    img: './assets/avatars/girl3d.png',
+    svg: `<img src="./assets/avatars/girl3d.png" alt="3D 甜美妹" />`
+  },
   // 4 款男生卡通头像
   {
     id: 'm1', gender: 'male', name: '运动少年', bg: '#B6DEFA',
@@ -46,7 +57,7 @@ export function renderAvatarContent(profile, fallbackRole = 'husband') {
   if (profile?.avatar && profile.avatar.startsWith('data:image')) {
     return `<img src="${profile.avatar}" alt="" />`;
   }
-  const id = profile?.avatarId || (fallbackRole === 'wife' ? 'f1' : 'm1');
+  const id = profile?.avatarId || (fallbackRole === 'wife' ? 'f3d' : 'm3d');
   const found = AVATAR_MAP[id] || CARTOON_AVATARS[0];
   return found.svg;
 }
