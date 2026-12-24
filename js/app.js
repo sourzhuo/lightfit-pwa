@@ -13,6 +13,7 @@ import {
 } from './store.js';
 import { compressImageFile, recognizeFoodPhoto, estimateFoodText, estimateSportWithAI } from './ai.js';
 import { artHeroRings, artFineWorkout, artFineDiet, artPlanCard, artHighFive } from './illustrations.js';
+import { CARTOON_AVATARS, renderAvatarContent } from './avatars.js';
 
 const ui = {
   tab: 'today',
@@ -74,12 +75,20 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
+const THEME_LIST = [
+  { id: 'dopamine', name: '多巴胺果冻', meta: '#F8F6FC' },
+  { id: 'peach', name: '蜜桃晚霞', meta: '#FDF7F3' },
+  { id: 'mint', name: '晴空薄荷', meta: '#F2FBF8' },
+  { id: 'night', name: '深色暗夜', meta: '#0E0E13' }
+];
+
 function updateTheme() {
   const s = getState();
-  const isNight = s.bgIndex === 3;
-  document.body.dataset.theme = isNight ? 'night' : 'light';
+  const idx = (typeof s.bgIndex === 'number' && s.bgIndex >= 0 && s.bgIndex < THEME_LIST.length) ? s.bgIndex : 0;
+  const th = THEME_LIST[idx];
+  document.body.dataset.theme = th.id;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = isNight ? '#0E0E11' : '#FFFFFF';
+  if (meta) meta.content = th.meta;
 }
 
 const TAB_ORDER = ['today', 'plan', 'growth', 'profile'];
@@ -215,8 +224,8 @@ function renderToday() {
   const workoutSub = isRest ? '可游泳或拉伸' : `${selTpl.items.length} 动作 · ${selTpl.estMin}m`;
 
   const partner = getCachedPartner();
-  const roleCfg = ROLES[getRole()] || ROLES.husband;
-  const myChar = (s.profile?.nickname || roleCfg.label).slice(0, 1);
+  const roleId = getRole() || 'husband';
+  const roleCfg = ROLES[roleId] || ROLES.husband;
   const partnerChar = (partner?.name || roleCfg.partnerLabel).slice(0, 1);
   const coupleText = partner?.isToday
     ? (partner.note || `${partner.name} · +${partner.burnCal}kcal`)
@@ -226,7 +235,7 @@ function renderToday() {
     <!-- 极简顶栏 -->
     <header class="home-header anim-in">
       <div class="hh-avatar" data-action="goProfile">
-        ${s.profile?.avatar ? `<img src="${s.profile.avatar}" alt="" />` : esc(myChar)}
+        ${renderAvatarContent(s.profile, roleId)}
       </div>
       <div class="hh-center">
         <div class="hh-name">你好，${esc(s.profile?.nickname || roleCfg.label)}</div>
@@ -250,7 +259,7 @@ function renderToday() {
         </div>
         <div class="couple-stack">
           <div class="cs-avatars">
-            <span class="cs-av">${esc(myChar)}</span>
+            <span class="cs-av" style="overflow:hidden;">${renderAvatarContent(s.profile, roleId)}</span>
             <span class="cs-av partner">${esc(partnerChar)}</span>
           </div>
           <span class="cs-text">${esc(coupleText)}</span>
@@ -414,37 +423,68 @@ function renderGrowth() {
   const lineD = svgPts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
   const areaD = `${lineD} L${svgPts[svgPts.length - 1][0].toFixed(1)},128 L${svgPts[0][0].toFixed(1)},128 Z`;
 
+  const weekBurn = recent7.reduce((acc, d) => acc + (Number(d.burnCal) || 0), 0);
+  const activeDays = recent7.filter((d) => (d.eatenCal || 0) > 0 || (d.burnCal || 0) > 0).length;
+
   return `
     <div class="page-head anim-in">
       <div class="page-title">成长</div>
       <span class="sp-pill active">连胜 ${s.streakDays || 1} 天</span>
     </div>
 
-    <!-- 0101 风格：7日块状打卡进度大卡 -->
-    <div class="block-progress-card anim-in d1">
+    <!-- 紫色 Hero：7日块状打卡大卡 -->
+    <div class="growth-hero-card anim-in d1">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <span style="font-size:15px;font-weight:900;">本周活跃 · ${activeDays}/7 天</span>
+        <span class="bc-tag">轻衡节奏</span>
+      </div>
       <div class="bp-grid">
         ${recent7.map((d, i) => {
           const active = (d.eatenCal || 0) > 0 || (d.burnCal || 0) > 0;
-          const h = active ? Math.min(92, Math.max(48, Math.round(((d.eatenCal || 800) / Math.max(1, d.targetCal)) * 84))) : 36;
+          const h = active ? Math.min(92, Math.max(52, Math.round(((d.eatenCal || 900) / Math.max(1, d.targetCal)) * 86))) : 38;
           const lbl = i === 6 ? '今天' : (d.date ? d.date.slice(8) : '-');
           return `
             <div class="bp-col">
-              <div class="bp-bar" style="height:${h}px;">
+              <div class="bp-bar" style="height:${h}px;background:rgba(255,255,255,0.65);">
                 <div class="bp-cap ${active ? 'ok' : 'idle'}">${active ? '✓' : '·'}</div>
               </div>
-              <span class="bp-lbl">${lbl}</span>
+              <span class="bp-lbl" style="color:#111114;opacity:0.75;">${lbl}</span>
             </div>
           `;
         }).join('')}
       </div>
     </div>
 
-    <!-- 兜兜有米风格：体重曲线大卡（支持手指滑动查数值） -->
-    <div class="measure-card anim-in d2">
+    <!-- 双列多巴胺指标卡（薄荷绿 + 暖杏橙） -->
+    <div class="growth-bento-2 anim-in d2">
+      <div class="gb-card mint" data-action="logWeight" style="cursor:pointer;">
+        <div class="bc-top">
+          <span class="gb-k">距目标体重</span>
+          <span class="bc-arrow">＋</span>
+        </div>
+        <div>
+          <div class="gb-v">${diffW > 0 ? `-${diffW}` : '达标'}<small style="font-size:13px;margin-left:2px;">kg</small></div>
+          <div class="gb-sub">目标 ${s.profile.targetWeightKg} kg</div>
+        </div>
+      </div>
+      <div class="gb-card honey" data-action="openQuickLog" data-tab="exercise" style="cursor:pointer;">
+        <div class="bc-top">
+          <span class="gb-k">近7日消耗</span>
+          <span class="bc-arrow">↗</span>
+        </div>
+        <div>
+          <div class="gb-v">+${weekBurn}</div>
+          <div class="gb-sub">kcal · 运动燃脂</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 冰蓝体重曲线滑图大卡 -->
+    <div class="measure-card anim-in d3">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <div>
-          <div style="font-size:12px;font-weight:700;color:var(--ink-3);">当前体重</div>
-          <div style="font-size:28px;font-weight:900;letter-spacing:-1px;">${curW} <small style="font-size:13px;font-weight:700;color:var(--ink-3);">kg · 距目标 ${diffW > 0 ? `-${diffW}` : '已达标'}</small></div>
+          <div style="font-size:12px;font-weight:800;opacity:0.7;">体重趋势（手指滑动看每日）</div>
+          <div style="font-size:28px;font-weight:900;letter-spacing:-1px;">${curW} <small style="font-size:13px;font-weight:700;opacity:0.7;">kg</small></div>
         </div>
         <button class="btn btn-primary btn-xs" data-action="logWeight">＋ 记体重</button>
       </div>
@@ -453,16 +493,16 @@ function renderGrowth() {
         <svg class="chart-svg" viewBox="0 0 320 136">
           <defs>
             <linearGradient id="wGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#A693F8" stop-opacity="0.34" />
-              <stop offset="100%" stop-color="#A693F8" stop-opacity="0.02" />
+              <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72" />
+              <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.05" />
             </linearGradient>
           </defs>
           <path d="${areaD}" fill="url(#wGrad)" />
-          <path d="${lineD}" fill="none" stroke="#111114" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
-          <line id="weightScrubLine" x1="0" y1="12" x2="0" y2="128" stroke="#A693F8" stroke-width="2" stroke-dasharray="3 3" opacity="0" />
+          <path d="${lineD}" fill="none" stroke="#111114" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          <line id="weightScrubLine" x1="0" y1="12" x2="0" y2="128" stroke="#111114" stroke-width="1.8" stroke-dasharray="3 3" opacity="0" />
           ${svgPts.map(([x, y, w]) => `
             <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="#FFFFFF" stroke="#111114" stroke-width="2.5" />
-            <text x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" text-anchor="middle" font-size="10" fill="#6B7280" font-weight="800">${w}</text>
+            <text x="${x.toFixed(1)}" y="${(y - 9).toFixed(1)}" text-anchor="middle" font-size="10" fill="#111114" font-weight="800">${w}</text>
           `).join('')}
         </svg>
       </div>
@@ -475,16 +515,18 @@ function renderProfile() {
   const s = getState();
   const p = s.profile;
   const roleId = getRole() || 'husband';
-  const isNight = s.bgIndex === 3;
+  const thIdx = (typeof s.bgIndex === 'number' && s.bgIndex >= 0 && s.bgIndex < THEME_LIST.length) ? s.bgIndex : 0;
 
   return `
     <div class="profile-center anim-in">
-      <label class="pf-avatar">
-        ${p.avatar ? `<img src="${p.avatar}" alt="" />` : esc((p.nickname || '轻').slice(0, 1))}
-        <input type="file" accept="image/*" id="avatarInput" style="display:none" />
-      </label>
-      <div class="pf-name">${esc(p.nickname)}</div>
-      <div class="pf-sub">${ROLES[roleId]?.label || '老公'} · 云端实时同步</div>
+      <div class="pf-avatar" data-action="openAvatarName">
+        ${renderAvatarContent(p, roleId)}
+      </div>
+      <div class="pf-name-btn" data-action="openAvatarName">
+        <span class="pf-name">${esc(p.nickname)}</span>
+        <span style="font-size:13px;opacity:0.6;">✎</span>
+      </div>
+      <div class="pf-sub">${ROLES[roleId]?.label || '老公'} · 点头像或名字可随时修改</div>
     </div>
 
     <!-- 3 色多巴胺核心指标卡 -->
@@ -503,8 +545,19 @@ function renderProfile() {
       </div>
     </div>
 
-    <!-- 极简线性功能列表（表单收进二级弹窗，主页清爽透气） -->
+    <!-- 极简线性功能列表 -->
     <div class="pf-list anim-in d2">
+      <div class="pf-row" data-action="openAvatarName">
+        <div class="pf-row-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M5 20c1.4-3.6 4-5.4 7-5.4s5.6 1.8 7 5.4"/></svg>
+        </div>
+        <div class="pf-row-main">
+          <div class="pf-row-title">卡通头像与昵称</div>
+          <div class="pf-row-sub">8 款男女卡通头像 · 支持相册上传</div>
+        </div>
+        <span class="pf-chevron">›</span>
+      </div>
+
       <div class="pf-row" data-action="openBodySheet">
         <div class="pf-row-ico">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
@@ -527,29 +580,63 @@ function renderProfile() {
         <span class="pf-chevron">›</span>
       </div>
 
-      <div class="pf-row" data-action="toggleDarkMode">
+      <div class="pf-row" data-action="cycleTheme">
         <div class="pf-row-ico">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2"/></svg>
         </div>
         <div class="pf-row-main">
-          <div class="pf-row-title">外观模式</div>
-          <div class="pf-row-sub">${isNight ? '深色暗夜模式' : '纯净明亮模式'}</div>
-        </div>
-        <span class="pf-chevron">›</span>
-      </div>
-
-      <div class="pf-row" data-action="openDietStudio">
-        <div class="pf-row-ico">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-        </div>
-        <div class="pf-row-main">
-          <div class="pf-row-title">32 套减脂餐食参考</div>
-          <div class="pf-row-sub">早 / 午 / 晚 / 加餐一键添加</div>
+          <div class="pf-row-title">多彩主题背景</div>
+          <div class="pf-row-sub">当前：${THEME_LIST[thIdx].name}（点此切换）</div>
         </div>
         <span class="pf-chevron">›</span>
       </div>
     </div>
   `;
+}
+
+/* ==================== 弹层：卡通头像 & 昵称一键修改 ==================== */
+function openAvatarNameModal() {
+  const s = getState();
+  const p = s.profile;
+  const roleId = getRole() || 'husband';
+  const curId = p.avatarId || (roleId === 'wife' ? 'f1' : 'm1');
+  document.getElementById('tabBar').classList.add('hidden');
+  document.getElementById('appRoot').classList.add('sheet-open');
+  document.getElementById('modalHost').innerHTML = `
+    <div class="sheet-mask" data-action="closeModal">
+      <div class="sheet" id="activeSheet" data-stop="1">
+        <div class="sheet-handle"></div>
+        <div class="sheet-head">
+          <span class="sheet-title">头像与昵称</span>
+          <button class="close-btn" data-action="closeModal">×</button>
+        </div>
+
+        <div class="field" style="margin-bottom:14px;">
+          <label>你的名字</label>
+          <input class="input" id="quickNickInput" value="${esc(p.nickname)}" placeholder="输入新昵称" />
+        </div>
+
+        <div style="font-size:12px;font-weight:800;color:var(--ink-2);">选择卡通头像（4男 · 4女）</div>
+        <div class="avatar-pick-grid">
+          ${CARTOON_AVATARS.map((a) => `
+            <button class="av-pick-item ${!p.avatar && curId === a.id ? 'active' : ''}" data-action="pickCartoonAvatar" data-id="${a.id}">
+              ${a.svg}
+              <span>${a.name}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="action-pair">
+          <label class="btn btn-soft" style="display:inline-flex;align-items:center;justify-content:center;">
+            相册上传
+            <input type="file" accept="image/*" id="avatarInput" style="display:none" />
+          </label>
+          <button class="btn btn-primary" data-action="saveQuickNick">保存昵称</button>
+        </div>
+      </div>
+    </div>
+  `;
+  bindSheetDragDismiss();
 }
 
 /* ==================== 弹层 A：今日饮食账本 + 32 套参考大抽屉 ==================== */
@@ -811,7 +898,7 @@ function renderQuickLogModal() {
             </div>
           ` : ''}
 
-          <div class="dial-card">
+          <div class="dial-card ${ui.sportPreset === 'swim' ? 'swim-theme' : ''}">
             <div class="dial-num-row">
               <span id="dialBigVal" class="dial-big">${ui.sportVal}</span>
               <span class="dial-unit">${isSwimDist ? '米' : '分钟'}</span>
@@ -1149,8 +1236,23 @@ document.addEventListener('click', async (e) => {
   if (act === 'openPartner') return openPartnerModal();
   if (act === 'openDietStudio') return openDietStudioModal();
   if (act === 'openBodySheet') return openBodySheet();
+  if (act === 'openAvatarName') return openAvatarNameModal();
   if (act === 'openRolePicker') return openRolePickerModal(true);
   if (act === 'openQuickLog') return openQuickLogModal(target.dataset.tab || 'diet');
+
+  if (act === 'pickCartoonAvatar') {
+    updateProfile({ avatarId: target.dataset.id, avatar: '' });
+    showToast('卡通头像已更换');
+    return openAvatarNameModal();
+  }
+
+  if (act === 'saveQuickNick') {
+    const val = document.getElementById('quickNickInput')?.value?.trim();
+    if (!val) return showToast('请输入昵称');
+    updateProfile({ nickname: val });
+    showToast(`已改名为「${val}」`);
+    return closeModal();
+  }
 
   if (act === 'pickRole') {
     setRole(target.dataset.role);
@@ -1161,9 +1263,11 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  if (act === 'toggleDarkMode') {
-    s.bgIndex = s.bgIndex === 3 ? 0 : 3;
+  if (act === 'cycleTheme') {
+    const cur = (typeof s.bgIndex === 'number' && s.bgIndex >= 0 && s.bgIndex < THEME_LIST.length) ? s.bgIndex : 0;
+    s.bgIndex = (cur + 1) % THEME_LIST.length;
     saveState(s, false);
+    showToast(`已切换：${THEME_LIST[s.bgIndex].name}`);
     return render();
   }
 

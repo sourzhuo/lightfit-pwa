@@ -4,44 +4,69 @@
    ============================================================ */
 
 :root {
-  --bg: #FFFFFF;
-  --surface: #F6F6F8;
-  --card-white: #FFFFFF;
+  --bg: #F6F4FB;
+  --bg-grad: radial-gradient(circle at 12% 8%, rgba(255, 214, 165, 0.58) 0%, transparent 46%),
+             radial-gradient(circle at 90% 14%, rgba(191, 176, 255, 0.52) 0%, transparent 48%),
+             radial-gradient(circle at 82% 82%, rgba(182, 222, 250, 0.55) 0%, transparent 50%),
+             radial-gradient(circle at 14% 78%, rgba(188, 239, 208, 0.48) 0%, transparent 46%),
+             #F8F6FC;
+  --surface: rgba(255, 255, 255, 0.78);
+  --card-white: rgba(255, 255, 255, 0.92);
   --ink: #111114;
-  --ink-2: #6B7280;
-  --ink-3: #9CA3AF;
+  --ink-2: #525866;
+  --ink-3: #8A909E;
   --hairline: rgba(17, 17, 20, 0.07);
 
   /* 高阶多巴胺撞色大卡片（精准对标参考图） */
   --card-lavender: linear-gradient(135deg, #BFB0FF 0%, #A693F8 100%);
-  --card-honey: #FBC676;
-  --card-sky: #B6DEFA;
-  --card-orchid: #EC9AF8;
-  --card-mint: #BCEFD0;
+  --card-honey: linear-gradient(145deg, #FFD38B 0%, #F9B959 100%);
+  --card-sky: linear-gradient(145deg, #C6E7FF 0%, #9FD2F8 100%);
+  --card-orchid: linear-gradient(145deg, #F5B4FF 0%, #E384F5 100%);
+  --card-mint: linear-gradient(145deg, #C8F7DA 0%, #9EE9BE 100%);
 
   --black: #111114;
   --white: #FFFFFF;
-  --shadow-float: 0 18px 42px rgba(17, 17, 20, 0.14);
-  --shadow-card: 0 6px 20px rgba(17, 17, 20, 0.04);
+  --shadow-float: 0 18px 42px rgba(34, 24, 68, 0.14);
+  --shadow-card: 0 10px 26px rgba(34, 24, 68, 0.06);
 
   --safe-top: env(safe-area-inset-top, 14px);
   --safe-bottom: env(safe-area-inset-bottom, 16px);
 }
 
+/* 主题 2：蜜桃晚霞 */
+body[data-theme="peach"] {
+  --bg-grad: radial-gradient(circle at 15% 10%, rgba(255, 198, 170, 0.65) 0%, transparent 48%),
+             radial-gradient(circle at 88% 18%, rgba(253, 224, 138, 0.56) 0%, transparent 50%),
+             radial-gradient(circle at 50% 88%, rgba(244, 194, 232, 0.5) 0%, transparent 52%),
+             #FDF7F3;
+}
+
+/* 主题 3：晴空薄荷 */
+body[data-theme="mint"] {
+  --bg-grad: radial-gradient(circle at 12% 10%, rgba(167, 243, 208, 0.58) 0%, transparent 48%),
+             radial-gradient(circle at 90% 15%, rgba(186, 230, 253, 0.62) 0%, transparent 50%),
+             radial-gradient(circle at 50% 88%, rgba(254, 240, 138, 0.42) 0%, transparent 50%),
+             #F2FBF8;
+}
+
 /* 深色模式 */
 body[data-theme="night"] {
-  --bg: #0E0E11;
-  --surface: #1A1A20;
-  --card-white: #18181E;
+  --bg: #0E0E13;
+  --bg-grad: radial-gradient(circle at 12% 8%, rgba(139, 92, 246, 0.24) 0%, transparent 46%),
+             radial-gradient(circle at 88% 18%, rgba(245, 158, 11, 0.18) 0%, transparent 48%),
+             radial-gradient(circle at 50% 90%, rgba(56, 189, 248, 0.16) 0%, transparent 50%),
+             #0E0E13;
+  --surface: rgba(28, 28, 36, 0.82);
+  --card-white: rgba(26, 26, 34, 0.92);
   --ink: #F5F5F7;
   --ink-2: #A1A1AA;
   --ink-3: #71717A;
   --hairline: rgba(255, 255, 255, 0.09);
   --card-lavender: linear-gradient(135deg, #6D5BD0 0%, #5340B5 100%);
-  --card-honey: #D4933E;
-  --card-sky: #4D8CC4;
-  --card-orchid: #B15AC4;
-  --card-mint: #3D9B6B;
+  --card-honey: linear-gradient(145deg, #D99B43 0%, #B97924 100%);
+  --card-sky: linear-gradient(145deg, #5696CE 0%, #3E79B2 100%);
+  --card-orchid: linear-gradient(145deg, #B962CC 0%, #9743AB 100%);
+  --card-mint: linear-gradient(145deg, #43A673 0%, #2F8558 100%);
   --black: #FFFFFF;
   --white: #111114;
   --shadow-float: 0 20px 44px rgba(0, 0, 0, 0.55);
@@ -55,7 +80,8 @@ html, body {
   min-height: 100%;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
   color: var(--ink);
-  background: var(--bg);
+  background: var(--bg-grad);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   transition: background 0.3s ease, color 0.3s ease;
@@ -112,7 +138,138 @@ html, body {
   color: var(--ink);
   cursor: pointer;
 }
-.hh-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.hh-avatar img, .hh-avatar svg { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cs-av svg, .cs-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pf-avatar svg, .pf-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.avatar-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+
+.av-pick-item {
+  border: 2.5px solid transparent;
+  background: var(--card-white);
+  border-radius: 20px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(.34,1.56,.64,1);
+}
+.av-pick-item.active { border-color: var(--black); transform: scale(1.04); }
+.av-pick-item svg { width: 52px; height: 52px; border-radius: 50%; display: block; }
+.av-pick-item span { font-size: 10px; font-weight: 800; color: var(--ink-2); }
+
+/* 成长页多彩多巴胺大卡片 */
+.growth-hero-card {
+  background: var(--card-lavender);
+  border-radius: 28px;
+  padding: 18px;
+  margin-bottom: 13px;
+  color: #111114;
+}
+
+.growth-bento-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 13px;
+}
+
+.gb-card {
+  border-radius: 26px;
+  padding: 16px;
+  color: #111114;
+  min-height: 136px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.gb-card.mint { background: var(--card-mint); }
+.gb-card.honey { background: var(--card-honey); }
+.gb-k { font-size: 12px; font-weight: 800; opacity: 0.72; }
+.gb-v { font-size: 28px; font-weight: 900; letter-spacing: -1px; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.gb-sub { font-size: 11px; font-weight: 700; opacity: 0.72; }
+
+.measure-card {
+  background: var(--card-sky);
+  border-radius: 28px;
+  padding: 18px;
+  margin-bottom: 12px;
+  color: #111114;
+}
+
+/* 弹窗统一多彩多巴胺背景（告别灰白脱节感！） */
+.sheet {
+  width: min(100%, 450px);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--bg-grad);
+  border-radius: 32px 32px 0 0;
+  padding: 10px 18px calc(var(--safe-bottom) + 22px);
+  box-shadow: 0 -16px 42px rgba(0, 0, 0, 0.2);
+  animation: springUp 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shutter-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--card-lavender);
+  color: #111114;
+  border-radius: 26px;
+  padding: 16px 18px;
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+.shutter-lens {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #111114;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.shutter-arrow {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  color: #111114;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.dial-card {
+  background: var(--card-honey);
+  color: #111114;
+  border-radius: 28px;
+  padding: 18px 16px 16px;
+  margin-bottom: 14px;
+  text-align: center;
+}
+.dial-card.swim-theme { background: var(--card-sky); }
+.dial-kcal-badge { display: inline-block; margin-top: 8px; background: rgba(255, 255, 255, 0.65); color: #111114; font-size: 12px; font-weight: 800; padding: 5px 12px; border-radius: 999px; }
+
+.pf-name-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+}
 
 .hh-center { text-align: center; }
 .hh-name { font-size: 16px; font-weight: 800; letter-spacing: -0.2px; }

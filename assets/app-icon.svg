@@ -1,80 +1,69 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <!-- 清透亮白日光粉彩底（跟 App 首页画布完全统一） -->
-    <linearGradient id="bgLight" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="55%" stop-color="#F7F8FE"/>
-      <stop offset="100%" stop-color="#EEF3FF"/>
+    <!-- 薰衣草紫罗兰多层次底色 -->
+    <linearGradient id="bgLav" x1="0.08" y1="0" x2="0.92" y2="1">
+      <stop offset="0%" stop-color="#C8B9FF"/>
+      <stop offset="48%" stop-color="#A690FA"/>
+      <stop offset="100%" stop-color="#7B62E6"/>
     </linearGradient>
 
-    <radialGradient id="topGlow" cx="0.25" cy="0.18" r="0.65">
-      <stop offset="0%" stop-color="#FFE8A3" stop-opacity="0.55"/>
-      <stop offset="55%" stop-color="#FFD1DC" stop-opacity="0.2"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    <!-- 左上暖杏高光晕 -->
+    <radialGradient id="glWarm" cx="0.18" cy="0.16" r="0.62">
+      <stop offset="0%" stop-color="#FFE6B8" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="#FBC676" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#A690FA" stop-opacity="0"/>
     </radialGradient>
 
-    <radialGradient id="botGlow" cx="0.82" cy="0.85" r="0.6">
-      <stop offset="0%" stop-color="#C7D2FE" stop-opacity="0.5"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    <!-- 右下冰蓝柔光 -->
+    <radialGradient id="glBlue" cx="0.86" cy="0.88" r="0.58">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.52"/>
+      <stop offset="100%" stop-color="#7B62E6" stop-opacity="0"/>
     </radialGradient>
 
-    <!-- Grow 标志性彩虹渐变环 -->
-    <linearGradient id="rainbowRing" x1="0.08" y1="0.85" x2="0.92" y2="0.15">
-      <stop offset="0%" stop-color="#FFE066"/>
-      <stop offset="30%" stop-color="#FF9F43"/>
-      <stop offset="62%" stop-color="#FF6B9D"/>
-      <stop offset="100%" stop-color="#7C6BFF"/>
+    <!-- 3D 粘土圆环渐变 -->
+    <linearGradient id="clayHoney" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFE19C"/>
+      <stop offset="55%" stop-color="#FBB24C"/>
+      <stop offset="100%" stop-color="#EE7A2B"/>
+    </linearGradient>
+    <linearGradient id="clayDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3F3F46"/>
+      <stop offset="55%" stop-color="#1E1E24"/>
+      <stop offset="100%" stop-color="#0C0C0F"/>
+    </linearGradient>
+    <linearGradient id="claySky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E0F2FE"/>
+      <stop offset="55%" stop-color="#93C5FD"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="clayMint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="55%" stop-color="#A7F3D0"/>
+      <stop offset="100%" stop-color="#34D399"/>
     </linearGradient>
 
-    <!-- 中心小太阳宝宝 -->
-    <radialGradient id="sunFace" cx="0.36" cy="0.3" r="0.72">
-      <stop offset="0%" stop-color="#FFF7B2"/>
-      <stop offset="55%" stop-color="#FFD24C"/>
-      <stop offset="100%" stop-color="#FF9F1C"/>
-    </radialGradient>
-
-    <filter id="ringShadow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#7C6BFF" flood-opacity="0.22"/>
-    </filter>
-    <filter id="buddyShadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#FF9F1C" flood-opacity="0.28"/>
+    <filter id="drop3d" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="28" stdDeviation="28" flood-color="#2E1B69" flood-opacity="0.34"/>
     </filter>
   </defs>
 
-  <rect width="1024" height="1024" fill="url(#bgLight)"/>
-  <rect width="1024" height="1024" fill="url(#topGlow)"/>
-  <rect width="1024" height="1024" fill="url(#botGlow)"/>
+  <rect width="1024" height="1024" fill="url(#bgLav)"/>
+  <rect width="1024" height="1024" fill="url(#glWarm)"/>
+  <rect width="1024" height="1024" fill="url(#glBlue)"/>
 
-  <!-- 浅灰柔润底环 -->
-  <circle cx="512" cy="524" r="326" fill="none" stroke="#E5E9F5" stroke-width="64"/>
-
-  <!-- 285° 彩虹发光能量环 -->
-  <g filter="url(#ringShadow)">
-    <path d="M 278 752 A 326 326 0 1 1 746 752"
-          fill="none" stroke="url(#rainbowRing)" stroke-width="64" stroke-linecap="round"/>
-    <!-- 顶部液态玻璃高光 -->
-    <path d="M 326 266 A 340 340 0 0 1 698 266"
-          fill="none" stroke="#FFFFFF" stroke-opacity="0.58" stroke-width="8" stroke-linecap="round"/>
+  <!-- 中心 3D 哑光粘土交织圆环雕塑 -->
+  <g filter="url(#drop3d)">
+    <!-- 左下冰蓝环 -->
+    <circle cx="386" cy="596" r="154" fill="none" stroke="url(#claySky)" stroke-width="112"/>
+    <!-- 右侧炭黑雕塑环 -->
+    <circle cx="648" cy="542" r="168" fill="none" stroke="url(#clayDark)" stroke-width="124"/>
+    <!-- 顶部暖杏橙环 -->
+    <circle cx="518" cy="350" r="146" fill="none" stroke="url(#clayHoney)" stroke-width="110"/>
+    <!-- 底部薄荷绿小环 -->
+    <circle cx="540" cy="706" r="126" fill="none" stroke="url(#clayMint)" stroke-width="96"/>
   </g>
 
-  <!-- 中心可爱小太阳嫩芽萌宠 -->
-  <g filter="url(#buddyShadow)">
-    <!-- 头顶小嫩芽 -->
-    <path d="M 512 318 Q 524 238 604 252 Q 588 326 512 332" fill="#4ADE80" stroke="#16A34A" stroke-width="10" stroke-linejoin="round"/>
-    <path d="M 512 318 Q 474 252 418 274 Q 440 332 512 332" fill="#86EFAC" stroke="#16A34A" stroke-width="10" stroke-linejoin="round"/>
-    <!-- 圆润太阳脸 -->
-    <circle cx="512" cy="534" r="204" fill="url(#sunFace)"/>
-    <!-- 顶部水润高光 -->
-    <ellipse cx="440" cy="426" rx="68" ry="36" transform="rotate(-24 440 426)" fill="#FFFFFF" opacity="0.55"/>
-    <!-- 粉嫩腮红 -->
-    <ellipse cx="394" cy="548" rx="36" ry="22" fill="#FF8FA3" opacity="0.72"/>
-    <ellipse cx="630" cy="548" rx="36" ry="22" fill="#FF8FA3" opacity="0.72"/>
-    <!-- 闪亮大眼睛 -->
-    <circle cx="438" cy="498" r="25" fill="#3D2310"/>
-    <circle cx="448" cy="488" r="9" fill="#FFFFFF"/>
-    <circle cx="586" cy="498" r="25" fill="#3D2310"/>
-    <circle cx="596" cy="488" r="9" fill="#FFFFFF"/>
-    <!-- 治愈微笑 -->
-    <path d="M 464 548 Q 512 596 560 548" fill="none" stroke="#5A3310" stroke-width="20" stroke-linecap="round"/>
-  </g>
+  <!-- 细腻顶部液态高光点缀 -->
+  <path d="M 412 248 A 152 152 0 0 1 612 242" fill="none" stroke="#FFFFFF" stroke-opacity="0.58" stroke-width="14" stroke-linecap="round"/>
+  <path d="M 278 524 A 160 160 0 0 1 364 446" fill="none" stroke="#FFFFFF" stroke-opacity="0.48" stroke-width="12" stroke-linecap="round"/>
 </svg>
