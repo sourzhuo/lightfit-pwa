@@ -306,8 +306,8 @@ function renderToday() {
         <div class="wh-label">${deficitLabel}</div>
         <div class="wh-big-num"><span id="heroDeficitNum" style="font-size:inherit;margin:0;">${deficitSign}</span><span>kcal</span></div>
         <div class="wh-pills">
-          <span class="wh-pill deep">总消耗 ${summary.totalBurn}</span>
-          <span class="wh-pill soft">已摄入 ${summary.eatenCal}</span>
+          <span class="wh-pill deep">总消耗 ${summary.totalBurn} kcal</span>
+          <span class="wh-pill soft">已摄入 ${summary.eatenCal} kcal</span>
         </div>
       </div>
 
@@ -351,11 +351,11 @@ function renderToday() {
           <div class="hd-wife-stats">
             <div class="hd-wife-row">
               <span class="hd-wife-left">${renderWifeMiniRing(Math.min(100, Math.round((partnerBurn / 450) * 100)))}<span>消耗</span></span>
-              <span>+${partnerBurn}</span>
+              <span>+${partnerBurn} kcal</span>
             </div>
             <div class="hd-wife-row">
               <span class="hd-wife-left">${renderWifeMiniRing(Math.min(100, Math.round((partnerEaten / 1600) * 100)))}<span>摄入</span></span>
-              <span>${partnerEaten}</span>
+              <span>${partnerEaten} kcal</span>
             </div>
           </div>
           <button class="hd-poke-btn" data-action="quickPoke" data-stop="1">贴贴 ♥</button>

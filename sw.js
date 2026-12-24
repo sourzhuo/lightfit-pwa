@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lightfit-pwa-v13';
+const CACHE_NAME = 'lightfit-pwa-v14';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
