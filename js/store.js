@@ -250,13 +250,16 @@ export function getTodaySummary() {
     targetCal = s.targets.restDayCal;
   }
 
-  const tdee = s.targets?.tdee || 2000;
+  const bmr = s.targets?.bmr || 1650;
+  const baseBurn = Math.round(bmr * 1.2); // 基础代谢 + 日常非运动活动（不重复计入专门运动）
   const burnCal = s.burnCal || 0;
-  const totalBurn = tdee + burnCal;
-  const deficit = totalBurn - eatenCal; // 正数=有热量缺口(减脂中)，负数=热量盈余
+  const totalBurn = baseBurn + burnCal;
+  const deficit = totalBurn - eatenCal; // 正数=热量缺口(减脂中)，负数=热量盈余
   const remainCal = targetCal + burnCal - eatenCal;
   return {
-    tdee,
+    bmr,
+    baseBurn,
+    tdee: baseBurn,
     totalBurn,
     deficit,
     targetCal,
