@@ -8,7 +8,7 @@ import {
 import {
   ROLES, getRole, setRole, getState, saveState,
   getTodaySummary, getTodayPlanIndex, getTodayDowLabel, getTodayDateStr,
-  updateProfile, addFoodLog, removeFoodLog, addBurnCal, setMyNote,
+  updateProfile, addFoodLog, removeFoodLog, addBurnCal, removeBurnLog, setMyNote,
   syncToCloud, fetchPartnerFromCloud, getCachedPartner, saveDeepSeekKeyLocal
 } from './store.js';
 import { compressImageFile, recognizeFoodPhoto, estimateFoodText, estimateSportWithAI } from './ai.js';
@@ -35,7 +35,11 @@ const ui = {
   showExPicker: false,
   pickerPart: '全部',
   lastRemainCal: null,
-  deckOrder: ['workout', 'partner', 'diet']
+  deckOrder: ['workout', 'partner', 'diet'],
+  fanType: null,
+  fanFilter: 'all',
+  fanMacro: 'protein',
+  fanIdx: 0
 };
 
 let demoTimer = null;
@@ -229,12 +233,14 @@ function getGreetingPrefix() {
   return '晚安';
 }
 
-function renderFloatMacroCard(cls, iconPath, val, pct, label, ringColor, trackColor) {
+function renderFloatMacroCard(cls, macroKey, iconPath, remainVal, pct, label, ringColor, trackColor) {
   const r = 29;
   const circ = 2 * Math.PI * r;
-  const offset = circ * (1 - Math.max(0.05, Math.min(1, pct / 100)));
+  // 圆环展示剩余额度比例（随摄入减少，视觉直觉清晰）
+  const remainRatio = Math.max(0.06, Math.min(1, 1 - pct / 100));
+  const offset = circ * (1 - remainRatio);
   return `
-    <div class="mf-card ${cls}" data-action="openDietStudio">
+    <div class="mf-card ${cls}" data-action="openMacroRecMenu" data-macro="${macroKey}">
       <img class="mf-3d-icon" src="${iconPath}" alt="${label}" />
       <div class="mf-ring-box">
         <svg viewBox="0 0 74 74">
@@ -242,9 +248,10 @@ function renderFloatMacroCard(cls, iconPath, val, pct, label, ringColor, trackCo
           <circle cx="37" cy="37" r="${r}" fill="none" stroke="${ringColor}" stroke-width="7.5" stroke-linecap="round"
             stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
         </svg>
-        <div class="mf-ring-val">${val}g</div>
+        <div class="mf-ring-val">${remainVal}g</div>
       </div>
       <div class="mf-name">${label}</div>
+      <div class="mf-sub-tag">${remainVal > 0 ? '还能再吃' : '今日达标 ✓'}</div>
     </div>
   `;
 }
@@ -306,8 +313,8 @@ function renderToday() {
         <div class="wh-label">${deficitLabel}</div>
         <div class="wh-big-num"><span id="heroDeficitNum" style="font-size:inherit;margin:0;">${deficitSign}</span><span>kcal</span></div>
         <div class="wh-pills">
-          <span class="wh-pill deep">总消耗 ${summary.totalBurn} kcal</span>
-          <span class="wh-pill soft">已摄入 ${summary.eatenCal} kcal</span>
+          <button class="wh-pill" data-action="openBurnMenu">总消耗 ${summary.totalBurn} kcal <span class="wh-pill-arrow">›</span></button>
+          <button class="wh-pill" data-action="openIntakeMenu">已摄入 ${summary.eatenCal} kcal <span class="wh-pill-arrow">›</span></button>
         </div>
       </div>
 
@@ -317,11 +324,11 @@ function renderToday() {
     </section>
 
     <div class="home-body">
-      <!-- 3 张高低错落微倾悬浮 3D 营养素圆环卡 -->
+      <!-- 3 张高低错落微倾悬浮 3D 营养素圆环卡（显示还能再吃多少，点击按剩余量推荐餐食） -->
       <section class="macro-float-row anim-in d1">
-        ${renderFloatMacroCard('c-p', './assets/icons3d/protein.png', summary.protein, summary.proteinPct, '蛋白质', '#4F917D', 'rgba(79,145,125,0.16)')}
-        ${renderFloatMacroCard('c-c', './assets/icons3d/carb.png', summary.carb, summary.carbPct, '碳水', '#F0AE3C', 'rgba(240,174,60,0.18)')}
-        ${renderFloatMacroCard('c-f', './assets/icons3d/fat.png', summary.fat, summary.fatPct, '脂肪', '#DF6886', 'rgba(223,104,134,0.16)')}
+        ${renderFloatMacroCard('c-p', 'protein', './assets/icons3d/protein.png', summary.proteinRemain, summary.proteinPct, '蛋白质', '#4F917D', 'rgba(79,145,125,0.16)')}
+        ${renderFloatMacroCard('c-c', 'carb', './assets/icons3d/carb.png', summary.carbRemain, summary.carbPct, '碳水', '#F0AE3C', 'rgba(240,174,60,0.18)')}
+        ${renderFloatMacroCard('c-f', 'fat', './assets/icons3d/fat.png', summary.fatRemain, summary.fatPct, '脂肪', '#DF6886', 'rgba(223,104,134,0.16)')}
       </section>
 
       <!-- 下方不对称和谐撞色双卡（今日训练 + 老婆今日） -->
@@ -1156,6 +1163,388 @@ function openRolePickerModal(closable = false) {
   `;
 }
 
+/* ==================== 二级菜单：总消耗明细 / 已摄入明细 / 智能补营养推荐（水平扇形叠放滑卡） ==================== */
+function pickDishPlateImg(name = '', mealType = '') {
+  const txt = `${mealType} ${name}`;
+  if (/早|蛋|奶|拿铁|咖啡|吐司|燕麦|豆浆/.test(txt)) return './assets/icons3d/bowl_breakfast.png';
+  if (/沙拉|轻食|蔬|牛油果|西兰花|果/.test(txt)) return './assets/icons3d/bowl_salad.png';
+  if (/鸡胸|藜麦|三文鱼|虾|牛肉|蛋白/.test(txt)) return './assets/icons3d/bowl_chicken.png';
+  return './assets/icons3d/bowl_teriyaki.png';
+}
+
+function pickBurn3DIcon(label = '') {
+  if (/泳/.test(label)) return './assets/icons3d/swim.png';
+  if (/推|拉|腿|胸|背|肩|力量|哑铃|深蹲|卧推/.test(label)) return './assets/icons3d/dumbbell.png';
+  return './assets/icons3d/flame.png';
+}
+
+function getSmartMacroRecs(macro, summary) {
+  const all = [
+    ...(RECOMMENDED_MEALS.breakfast || []).map((x) => ({ ...x, mealType: '早餐' })),
+    ...(RECOMMENDED_MEALS.lunch || []).map((x) => ({ ...x, mealType: '午餐' })),
+    ...(RECOMMENDED_MEALS.dinner || []).map((x) => ({ ...x, mealType: '晚餐' })),
+    ...(RECOMMENDED_MEALS.snack || []).map((x) => ({ ...x, mealType: '加餐' }))
+  ];
+  const remain = macro === 'protein' ? summary.proteinRemain : (macro === 'carb' ? summary.carbRemain : summary.fatRemain);
+  const key = macro === 'protein' ? 'p' : (macro === 'carb' ? 'c' : 'f');
+  return [...all]
+    .sort((a, b) => {
+      // 优先推荐贴近剩余额且该营养素密度高的餐食
+      const sa = (Number(a[key]) || 0) * 1.4 - Math.abs((Number(a[key]) || 0) - Math.max(15, remain)) * 0.4;
+      const sb = (Number(b[key]) || 0) * 1.4 - Math.abs((Number(b[key]) || 0) - Math.max(15, remain)) * 0.4;
+      return sb - sa;
+    })
+    .slice(0, 6);
+}
+
+function openBurnMenu(filter = 'all') {
+  ui.fanType = 'burn';
+  ui.fanFilter = filter;
+  ui.fanIdx = 0;
+  renderFanMenu();
+}
+
+function openIntakeMenu(filter = 'all') {
+  ui.fanType = 'intake';
+  ui.fanFilter = filter;
+  ui.fanIdx = 0;
+  renderFanMenu();
+}
+
+function openMacroRecMenu(macro = 'protein') {
+  ui.fanType = 'macro';
+  ui.fanMacro = macro;
+  ui.fanIdx = 0;
+  renderFanMenu();
+}
+
+function closeFanMenu() {
+  const mask = document.getElementById('fanMask');
+  const sheet = document.getElementById('fanSheet');
+  if (mask && sheet) {
+    mask.classList.add('closing');
+    sheet.style.transition = 'transform 0.24s cubic-bezier(0.32, 0, 0.67, 0)';
+    sheet.style.transform = 'translate3d(0, 100%, 0)';
+    document.getElementById('appRoot')?.classList.remove('sheet-open');
+    setTimeout(() => {
+      ui.fanType = null;
+      closeModal();
+    }, 210);
+  } else {
+    ui.fanType = null;
+    closeModal();
+  }
+}
+
+function renderFanMenu() {
+  const s = getState();
+  const summary = getTodaySummary();
+  document.getElementById('tabBar').classList.add('hidden');
+  document.getElementById('appRoot').classList.add('sheet-open');
+
+  let eyebrow = '';
+  let bigTitle = '';
+  let tabsHtml = '';
+  let cardsHtml = '';
+  let footerHtml = '';
+  let itemsCount = 0;
+  const skins = ['skin-indigo', 'skin-apricot', 'skin-berry', 'skin-sage'];
+
+  if (ui.fanType === 'burn') {
+    const baseItem = { id: '__base__', kind: 'base', time: '全天', label: '基础日常消耗', sub: `基础代谢 ${summary.bmr} × 1.2`, cal: summary.baseBurn };
+    const acts = (s.activityLogs || []).map((a) => ({ ...a, kind: 'sport', sub: `运动记录 · ${a.time || '今日'}` }));
+    const allItems = [baseItem, ...acts];
+    const list = ui.fanFilter === 'base' ? [baseItem] : (ui.fanFilter === 'sport' ? acts : allItems);
+    itemsCount = list.length;
+    ui.fanIdx = Math.max(0, Math.min(ui.fanIdx, Math.max(0, itemsCount - 1)));
+
+    eyebrow = '今日总消耗';
+    bigTitle = `${summary.totalBurn}<small>kcal</small>`;
+    tabsHtml = [
+      ['all', `全部 ${allItems.length} 项`],
+      ['base', '基础消耗'],
+      ['sport', `运动消耗 ${acts.length}`]
+    ].map(([k, lbl]) => `<button class="fan-tab ${ui.fanFilter === k ? 'active indigo' : ''}" data-action="fanFilter" data-val="${k}">${lbl}</button>`).join('');
+
+    cardsHtml = list.length ? list.map((item, i) => {
+      const skin = item.kind === 'base' ? 'skin-apricot' : skins[i % skins.length];
+      const icon = item.kind === 'base' ? './assets/icons3d/flame.png' : pickBurn3DIcon(item.label);
+      return `
+        <div class="fan-card ${skin}" data-fan-idx="${i}">
+          <img class="fan-3d-art" src="${icon}" alt="${esc(item.label)}" />
+          <div>
+            <div class="fc-top-badges"><span class="fc-badge">${esc(item.sub)}</span></div>
+            <div class="fc-title">${esc(item.label)}</div>
+            <div class="fc-kcal">${item.kind === 'base' ? '' : '+'}${item.cal}<small>kcal</small></div>
+          </div>
+          <div>
+            ${item.kind === 'sport'
+              ? `<button class="fc-cta-btn" data-action="fanDeleteBurn" data-id="${item.id}" data-stop="1">撤销此项</button>`
+              : `<span class="fc-badge">随体重身高自动测算</span>`}
+          </div>
+        </div>
+      `;
+    }).join('') : `<div class="fan-empty">今天还没有额外运动记录，去动一下吧 💪</div>`;
+
+    footerHtml = `<button class="fan-btn-main indigo" data-action="openQuickLog" data-tab="exercise">+ 记一笔运动</button>`;
+
+  } else if (ui.fanType === 'intake') {
+    const logs = s.foodLogs || [];
+    const list = ui.fanFilter === 'all' ? logs : logs.filter((x) => x.mealType === ui.fanFilter);
+    itemsCount = list.length;
+    ui.fanIdx = Math.max(0, Math.min(ui.fanIdx, Math.max(0, itemsCount - 1)));
+
+    eyebrow = '今日已摄入';
+    bigTitle = `${summary.eatenCal}<small>kcal</small>`;
+    tabsHtml = [
+      ['all', `全部 ${logs.length} 餐`],
+      ['早餐', '早餐'],
+      ['午餐', '午餐'],
+      ['晚餐', '晚餐'],
+      ['加餐', '加餐']
+    ].map(([k, lbl]) => `<button class="fan-tab ${ui.fanFilter === k ? 'active' : ''}" data-action="fanFilter" data-val="${k}">${lbl}</button>`).join('');
+
+    cardsHtml = list.length ? list.map((log, i) => {
+      const imgSrc = log.thumb || pickDishPlateImg(log.name, log.mealType);
+      const isPhoto = Boolean(log.thumb);
+      return `
+        <div class="fan-card skin-cream" data-fan-idx="${i}">
+          <img class="fan-cutout-plate" src="${imgSrc}" alt="${esc(log.name)}" />
+          <div>
+            <div class="fc-top-badges">
+              <span class="fc-badge">${esc(log.mealType || '正餐')} · ${esc(log.time || '')}${isPhoto ? ' · 拍照' : ''}</span>
+            </div>
+            <div class="fc-title">${esc(log.name)}</div>
+            <div class="fc-kcal">${log.cal}<small>kcal</small></div>
+          </div>
+          <div class="fc-macros-row">
+            <span class="fc-macro-chip">蛋白 ${log.p || 0}g</span>
+            <span class="fc-macro-chip">碳水 ${log.c || 0}g</span>
+            <span class="fc-macro-chip">脂肪 ${log.f || 0}g</span>
+          </div>
+        </div>
+      `;
+    }).join('') : `<div class="fan-empty">今天还没有饮食记录，拍一餐试试 🍽️</div>`;
+
+    const curLog = list[ui.fanIdx];
+    footerHtml = `
+      ${curLog ? `<button class="fan-btn-ghost" id="btnFanDelFood" data-action="fanDeleteFood" data-id="${curLog.id}">删除这餐</button>` : ''}
+      <button class="fan-btn-main" data-action="openQuickLog" data-tab="diet">+ 再记一餐</button>
+    `;
+
+  } else if (ui.fanType === 'macro') {
+    const metaMap = {
+      protein: { name: '蛋白质', remain: summary.proteinRemain, tip: '为你精选高蛋白好物', skin: 'skin-sage', tabCls: 'sage', key: 'p' },
+      carb: { name: '碳水', remain: summary.carbRemain, tip: '为你精选优质低 GI 碳水', skin: 'skin-apricot', tabCls: '', key: 'c' },
+      fat: { name: '脂肪', remain: summary.fatRemain, tip: '为你精选优质健康脂肪', skin: 'skin-berry', tabCls: '', key: 'f' }
+    };
+    const meta = metaMap[ui.fanMacro] || metaMap.protein;
+    const recs = getSmartMacroRecs(ui.fanMacro, summary);
+    itemsCount = recs.length;
+    ui.fanIdx = Math.max(0, Math.min(ui.fanIdx, Math.max(0, itemsCount - 1)));
+
+    eyebrow = meta.tip;
+    bigTitle = `${meta.name}还能吃 ${meta.remain}<small>g</small>`;
+    tabsHtml = [
+      ['protein', '补蛋白'],
+      ['carb', '补碳水'],
+      ['fat', '补脂肪']
+    ].map(([k, lbl]) => `<button class="fan-tab ${ui.fanMacro === k ? `active ${k === 'protein' ? 'sage' : ''}` : ''}" data-action="fanMacro" data-val="${k}">${lbl}</button>`).join('');
+
+    const recSkins = [meta.skin, 'skin-apricot', 'skin-indigo', 'skin-berry', 'skin-sage', 'skin-indigo'];
+    cardsHtml = recs.map((r, i) => {
+      const plate = pickDishPlateImg(r.name, r.mealType);
+      return `
+        <div class="fan-card ${recSkins[i % recSkins.length]}" data-fan-idx="${i}">
+          <img class="fan-cutout-plate" src="${plate}" alt="${esc(r.name)}" />
+          <div>
+            <div class="fc-top-badges">
+              <span class="fc-badge">${meta.name} +${r[meta.key]}g</span>
+              <span class="fc-badge">${r.cal} kcal</span>
+            </div>
+            <div class="fc-title">${esc(r.name)}</div>
+            <div class="fc-macros-row" style="margin-top:8px;">
+              <span class="fc-macro-chip">蛋 ${r.p}g</span>
+              <span class="fc-macro-chip">碳 ${r.c}g</span>
+              <span class="fc-macro-chip">脂 ${r.f}g</span>
+            </div>
+          </div>
+          <button class="fc-cta-btn" data-action="fanAddRec" data-idx="${i}" data-stop="1">+ 记入这一餐</button>
+        </div>
+      `;
+    }).join('');
+
+    footerHtml = `<button class="fan-btn-main" style="background:#4F917D;box-shadow:0 10px 22px rgba(79,145,125,0.34);" data-action="openDietStudio">查看全部 32 套参考餐单</button>`;
+  }
+
+  const dotsHtml = itemsCount > 1
+    ? `<div class="fan-dots" id="fanDots">${Array.from({ length: itemsCount }, (_, i) => `<span class="fan-dot ${i === ui.fanIdx ? 'active' : ''}"></span>`).join('')}</div>`
+    : '';
+
+  document.getElementById('modalHost').innerHTML = `
+    <div id="fanMask" class="fan-mask" data-action="closeFanMenu">
+      <div id="fanSheet" class="fan-sheet" data-stop="1">
+        <div id="fanHandle" class="fan-handle-area">
+          <div class="fan-handle-bar"></div>
+          <div class="fan-handle-tip">下拉返回 · 左右滑动切卡</div>
+        </div>
+        <div class="fan-head">
+          <div class="fan-eyebrow">${eyebrow}</div>
+          <div class="fan-big-title">${bigTitle}</div>
+        </div>
+        <div class="fan-tabs">${tabsHtml}</div>
+        <div id="fanStage" class="fan-stage">${cardsHtml}</div>
+        ${dotsHtml}
+        <div class="fan-footer">${footerHtml}</div>
+      </div>
+    </div>
+  `;
+
+  bindFanCarousel(itemsCount, (nextIdx) => {
+    ui.fanIdx = nextIdx;
+    document.querySelectorAll('#fanDots .fan-dot').forEach((d, i) => d.classList.toggle('active', i === nextIdx));
+    if (ui.fanType === 'intake') {
+      const logs = getState().foodLogs || [];
+      const list = ui.fanFilter === 'all' ? logs : logs.filter((x) => x.mealType === ui.fanFilter);
+      const delBtn = document.getElementById('btnFanDelFood');
+      if (delBtn && list[nextIdx]) delBtn.dataset.id = list[nextIdx].id;
+    }
+  });
+  bindFanSheetDismiss();
+}
+
+function bindFanCarousel(total, onSelect) {
+  const stage = document.getElementById('fanStage');
+  if (!stage || total <= 0) return;
+  const cards = Array.from(stage.querySelectorAll('.fan-card'));
+  let cur = ui.fanIdx || 0;
+
+  function layout(dragDx = 0) {
+    const w = stage.clientWidth || 380;
+    const progress = dragDx / (w * 0.65);
+    cards.forEach((card, i) => {
+      const rel = i - cur + progress;
+      const absRel = Math.abs(rel);
+      const tx = rel * 78;
+      const ty = Math.min(26, absRel * 14);
+      const sc = Math.max(0.78, 1 - absRel * 0.12);
+      const rot = Math.max(-12, Math.min(12, rel * 6.5));
+      const op = absRel > 1.75 ? 0 : Math.max(0.35, 1 - absRel * 0.25);
+      card.style.zIndex = String(10 - Math.round(absRel * 3));
+      card.style.opacity = String(op);
+      card.style.transform = `translate3d(${tx.toFixed(1)}%, ${ty.toFixed(1)}px, 0) scale(${sc.toFixed(3)}) rotate(${rot.toFixed(2)}deg)`;
+      card.style.pointerEvents = absRel > 1.3 ? 'none' : 'auto';
+    });
+  }
+
+  layout(0);
+
+  let startX = 0, startY = 0, dx = 0, dy = 0, dragging = false, startT = 0;
+
+  function onStart(e) {
+    if (e.target.closest('button')) return;
+    const pt = e.touches ? e.touches[0] : e;
+    startX = pt.clientX;
+    startY = pt.clientY;
+    dx = 0; dy = 0; dragging = false;
+    startT = performance.now();
+  }
+
+  function onMove(e) {
+    if (!startT) return;
+    const pt = e.touches ? e.touches[0] : e;
+    dx = pt.clientX - startX;
+    dy = pt.clientY - startY;
+    if (!dragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+      dragging = true;
+      cards.forEach((c) => c.classList.add('dragging'));
+    }
+    if (!dragging) return;
+    if (e.cancelable) e.preventDefault();
+    // 边界橡皮筋阻尼
+    const damped = ((cur === 0 && dx > 0) || (cur === total - 1 && dx < 0)) ? dx * 0.32 : dx;
+    layout(damped);
+  }
+
+  function onEnd(e) {
+    if (!startT) return;
+    const dt = Math.max(1, performance.now() - startT);
+    startT = 0;
+    cards.forEach((c) => c.classList.remove('dragging'));
+
+    if (!dragging) {
+      // 点击露边的左右邻卡直接切到居中
+      const clicked = e.target?.closest?.('.fan-card');
+      if (clicked) {
+        const idx = Number(clicked.dataset.fanIdx);
+        if (!Number.isNaN(idx) && idx !== cur) {
+          cur = idx;
+          onSelect(cur);
+          layout(0);
+        }
+      }
+      return;
+    }
+
+    const vel = Math.abs(dx) / dt;
+    if ((dx < -54 || (dx < -24 && vel > 0.38)) && cur < total - 1) cur += 1;
+    else if ((dx > 54 || (dx > 24 && vel > 0.38)) && cur > 0) cur -= 1;
+    onSelect(cur);
+    layout(0);
+  }
+
+  stage.addEventListener('touchstart', onStart, { passive: true });
+  stage.addEventListener('touchmove', onMove, { passive: false });
+  stage.addEventListener('touchend', onEnd);
+  stage.addEventListener('touchcancel', onEnd);
+  stage.addEventListener('mousedown', onStart);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onEnd);
+}
+
+function bindFanSheetDismiss() {
+  const sheet = document.getElementById('fanSheet');
+  const handle = document.getElementById('fanHandle');
+  const root = document.getElementById('appRoot');
+  if (!sheet || !handle) return;
+  let sy = 0, dy = 0, active = false;
+
+  function onStart(e) {
+    const pt = e.touches ? e.touches[0] : e;
+    sy = pt.clientY; dy = 0; active = true;
+    sheet.style.transition = 'none';
+  }
+  function onMove(e) {
+    if (!active) return;
+    const pt = e.touches ? e.touches[0] : e;
+    dy = Math.max(0, pt.clientY - sy);
+    if (dy > 4 && e.cancelable) e.preventDefault();
+    sheet.style.transform = `translate3d(0, ${dy}px, 0)`;
+    if (root) {
+      const p = Math.min(1, dy / 280);
+      root.style.transform = `scale(${(0.93 + 0.07 * p).toFixed(3)})`;
+    }
+  }
+  function onEnd() {
+    if (!active) return;
+    active = false;
+    if (root) root.style.transform = '';
+    if (dy > 90) {
+      closeFanMenu();
+    } else {
+      sheet.style.transition = 'transform 0.36s cubic-bezier(0.22, 1.18, 0.36, 1)';
+      sheet.style.transform = 'translate3d(0, 0, 0)';
+    }
+  }
+
+  handle.addEventListener('touchstart', onStart, { passive: true });
+  handle.addEventListener('touchmove', onMove, { passive: false });
+  handle.addEventListener('touchend', onEnd);
+  handle.addEventListener('mousedown', onStart);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onEnd);
+}
+
 function closeModal() {
   clearInterval(demoTimer);
   clearInterval(restTimer);
@@ -1238,12 +1627,41 @@ function bindWeightScrubber() {
 document.addEventListener('click', async (e) => {
   const target = e.target.closest('[data-action]');
   if (!target) return;
-  if (e.target.closest('[data-stop]') && target.dataset.action === 'closeModal' && !e.target.classList.contains('close-btn')) return;
+  if (e.target.closest('[data-stop]') && (target.dataset.action === 'closeModal' || target.dataset.action === 'closeFanMenu') && !e.target.classList.contains('close-btn')) return;
 
   const act = target.dataset.action;
   const s = getState();
 
   if (act === 'closeModal') return closeModal();
+  if (act === 'closeFanMenu') return closeFanMenu();
+  if (act === 'openBurnMenu') return openBurnMenu('all');
+  if (act === 'openIntakeMenu') return openIntakeMenu('all');
+  if (act === 'openMacroRecMenu') return openMacroRecMenu(target.dataset.macro || 'protein');
+  if (act === 'fanFilter') { ui.fanFilter = target.dataset.val || 'all'; ui.fanIdx = 0; return renderFanMenu(); }
+  if (act === 'fanMacro') { ui.fanMacro = target.dataset.val || 'protein'; ui.fanIdx = 0; return renderFanMenu(); }
+  if (act === 'fanAddRec') {
+    const recs = getSmartMacroRecs(ui.fanMacro, getTodaySummary());
+    const item = recs[Number(target.dataset.idx)];
+    if (item) {
+      addFoodLog({ ...item, mealType: item.mealType || getDefaultMealType() });
+      showToast(`已记入：${item.name} (+${item.cal} kcal)`);
+      render();
+      return renderFanMenu();
+    }
+    return;
+  }
+  if (act === 'fanDeleteFood') {
+    removeFoodLog(target.dataset.id);
+    showToast('已删除该餐食');
+    render();
+    return renderFanMenu();
+  }
+  if (act === 'fanDeleteBurn') {
+    removeBurnLog(target.dataset.id);
+    showToast('已撤销该运动消耗');
+    render();
+    return renderFanMenu();
+  }
   if (act === 'goProfile') { ui.tab = 'profile'; return render(); }
   if (act === 'goPlan') { ui.tab = 'plan'; return render(); }
   if (act === 'selectHomeDay') { ui.selectedDay = Number(target.dataset.idx); return render(); }

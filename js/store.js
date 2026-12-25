@@ -256,6 +256,9 @@ export function getTodaySummary() {
   const totalBurn = baseBurn + burnCal;
   const deficit = totalBurn - eatenCal; // 正数=热量缺口(减脂中)，负数=热量盈余
   const remainCal = targetCal + burnCal - eatenCal;
+  const proteinGoal = s.targets?.proteinG || 120;
+  const carbGoal = s.targets?.carbG || 180;
+  const fatGoal = s.targets?.fatG || 55;
   return {
     bmr,
     baseBurn,
@@ -270,12 +273,15 @@ export function getTodaySummary() {
     protein,
     carb,
     fat,
-    proteinGoal: s.targets?.proteinG || 120,
-    carbGoal: s.targets?.carbG || 180,
-    fatGoal: s.targets?.fatG || 55,
-    proteinPct: Math.min(100, Math.round((protein / Math.max(1, s.targets.proteinG)) * 100)),
-    carbPct: Math.min(100, Math.round((carb / Math.max(1, s.targets.carbG)) * 100)),
-    fatPct: Math.min(100, Math.round((fat / Math.max(1, s.targets.fatG)) * 100))
+    proteinGoal,
+    carbGoal,
+    fatGoal,
+    proteinRemain: Math.max(0, proteinGoal - protein),
+    carbRemain: Math.max(0, carbGoal - carb),
+    fatRemain: Math.max(0, fatGoal - fat),
+    proteinPct: Math.min(100, Math.round((protein / Math.max(1, proteinGoal)) * 100)),
+    carbPct: Math.min(100, Math.round((carb / Math.max(1, carbGoal)) * 100)),
+    fatPct: Math.min(100, Math.round((fat / Math.max(1, fatGoal)) * 100))
   };
 }
 
@@ -330,6 +336,17 @@ export function addBurnCal(cal, label) {
     });
   }
   saveState(s, true);
+  return s;
+}
+
+export function removeBurnLog(id) {
+  const s = getState();
+  const target = (s.activityLogs || []).find((x) => x.id === id);
+  if (target) {
+    s.burnCal = Math.max(0, (s.burnCal || 0) - (Number(target.cal) || 0));
+    s.activityLogs = (s.activityLogs || []).filter((x) => x.id !== id);
+    saveState(s, true);
+  }
   return s;
 }
 
