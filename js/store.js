@@ -301,7 +301,7 @@ export function updateProfile(patch) {
 
 export function addFoodLog(food) {
   const s = getState();
-  s.foodLogs.unshift({
+  const entry = {
     id: `log_${Date.now()}`,
     time: food.time || formatNow(),
     mealType: food.mealType || inferMealType(),
@@ -311,9 +311,43 @@ export function addFoodLog(food) {
     c: Math.round(Number(food.c) || 0),
     f: Math.round(Number(food.f) || 0),
     thumb: food.thumb || ''
-  });
+  };
+  s.foodLogs.unshift(entry);
+  // 记录常吃食物频次与最新营养数据，供「记饮食」底部推荐
+  if (!Array.isArray(s.frequentFoods)) s.frequentFoods = [];
+  const normName = entry.name.trim();
+  if (normName && normName !== '识别中...' && normName !== '拍照餐食') {
+    const existing = s.frequentFoods.find((x) => x.name === normName);
+    if (existing) {
+      existing.count = (existing.count || 1) + 1;
+      existing.cal = entry.cal;
+      existing.p = entry.p;
+      existing.c = entry.c;
+      existing.f = entry.f;
+      existing.lastUsed = Date.now();
+      if (entry.thumb) existing.thumb = entry.thumb;
+    } else {
+      s.frequentFoods.push({
+        name: normName,
+        cal: entry.cal,
+        p: entry.p,
+        c: entry.c,
+        f: entry.f,
+        thumb: entry.thumb || '',
+        count: 1,
+        lastUsed: Date.now()
+      });
+    }
+    s.frequentFoods.sort((a, b) => (b.count - a.count) || (b.lastUsed - a.lastUsed));
+    if (s.frequentFoods.length > 20) s.frequentFoods = s.frequentFoods.slice(0, 20);
+  }
   saveState(s, true);
   return s;
+}
+
+export function getFrequentFoods() {
+  const s = getState();
+  return Array.isArray(s.frequentFoods) ? s.frequentFoods : [];
 }
 
 export function removeFoodLog(id) {

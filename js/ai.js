@@ -42,6 +42,123 @@ function extractJson(text) {
   return null;
 }
 
+/**
+ * 纯前端智能餐食抠图：
+ * - 若背景较纯净（餐桌/台面/盘外纯色），自动从边缘泛洪抠除背景并柔化边缘，得到真实透明贴纸；
+ * - 若背景杂乱，自动回退为居中正圆餐盘贴纸裁切，确保任意照片都干净好看、零毛刺。
+ */
+export function extractFoodCutout(dataUrl, size = 260) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        // 居中裁切正方形
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+
+        const imgData = ctx.getImageData(0, 0, size, size);
+        const d = imgData.data;
+
+        // 采样四边像素计算背景基准色与纯净度
+        const edgeSamples = [];
+        for (let i = 0; i < size; i += 8) {
+          for (const [x, y] of [[i, 2], [i, size - 3], [2, i], [size - 3, i]]) {
+            const idx = (y * size + x) * 4;
+            edgeSamples.push([d[idx], d[idx + 1], d[idx + 2]]);
+          }
+        }
+        const avg = [0, 0, 0];
+        edgeSamples.forEach((p) => { avg[0] += p[0]; avg[1] += p[1]; avg[2] += p[2]; });
+        avg[0] /= edgeSamples.length;
+        avg[1] /= edgeSamples.length;
+        avg[2] /= edgeSamples.length;
+
+        const dist = (r, g, b, ref) => Math.hypot(r - ref[0], g - ref[1], b - ref[2]);
+        const devs = edgeSamples.map((p) => dist(p[0], p[1], p[2], avg));
+        const avgDev = devs.reduce((a, b) => a + b, 0) / devs.length;
+
+        // 背景足够纯净才做透明泛洪抠图，否则走正圆餐盘贴纸
+        if (avgDev < 46) {
+          const tol = Math.max(28, Math.min(58, avgDev * 1.45 + 22));
+          const visited = new Uint8Array(size * size);
+          const q = [];
+          const push = (x, y) => {
+            const p = y * size + x;
+            if (visited[p]) return;
+            const i = p * 4;
+            const dd = dist(d[i], d[i + 1], d[i + 2], avg);
+            if (dd < tol) {
+              visited[p] = 1;
+              q.push(x, y);
+            }
+          };
+          for (let i = 0; i < size; i++) {
+            push(i, 0); push(i, size - 1);
+            push(0, i); push(size - 1, i);
+          }
+          let head = 0;
+          while (head < q.length) {
+            const x = q[head++];
+            const y = q[head++];
+            const i = (y * size + x) * 4;
+            d[i + 3] = 0;
+            if (x + 1 < size) push(x + 1, y);
+            if (x - 1 >= 0) push(x - 1, y);
+            if (y + 1 < size) push(x, y + 1);
+            if (y - 1 >= 0) push(x, y - 1);
+          }
+          // 轻微边缘羽化，避免锯齿
+          for (let y = 1; y < size - 1; y++) {
+            for (let x = 1; x < size - 1; x++) {
+              const idx = (y * size + x) * 4;
+              if (d[idx + 3] > 0) {
+                let zeroN = 0;
+                if (d[((y - 1) * size + x) * 4 + 3] === 0) zeroN++;
+                if (d[((y + 1) * size + x) * 4 + 3] === 0) zeroN++;
+                if (d[(y * size + x - 1) * 4 + 3] === 0) zeroN++;
+                if (d[(y * size + x + 1) * 4 + 3] === 0) zeroN++;
+                if (zeroN >= 2) d[idx + 3] = 140;
+                else if (zeroN === 1) d[idx + 3] = 215;
+              }
+            }
+          }
+          // 计算前景占比，防止误抠光（至少保留 22% ~ 92%）
+          let solid = 0;
+          for (let i = 3; i < d.length; i += 4) if (d[i] > 120) solid++;
+          const ratio = solid / (size * size);
+          if (ratio >= 0.22 && ratio <= 0.9) {
+            ctx.putImageData(imgData, 0, 0);
+            resolve({ url: canvas.toDataURL('image/png'), mode: 'alpha' });
+            return;
+          }
+        }
+
+        // 优雅回退：正圆俯拍餐盘贴纸
+        ctx.clearRect(0, 0, size, size);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        ctx.restore();
+        resolve({ url: canvas.toDataURL('image/png'), mode: 'plate' });
+      } catch (err) {
+        resolve({ url: dataUrl, mode: 'plate' });
+      }
+    };
+    img.onerror = () => resolve({ url: dataUrl, mode: 'plate' });
+    img.src = dataUrl;
+  });
+}
+
 export async function recognizeFoodPhoto(dataUrl) {
   const apiKey = await getDeepSeekKey();
   if (!apiKey) {

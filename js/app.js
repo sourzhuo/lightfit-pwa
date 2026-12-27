@@ -8,10 +8,10 @@ import {
 import {
   ROLES, getRole, setRole, getState, saveState,
   getTodaySummary, getTodayPlanIndex, getTodayDowLabel, getTodayDateStr,
-  updateProfile, addFoodLog, removeFoodLog, addBurnCal, removeBurnLog, setMyNote,
+  updateProfile, addFoodLog, removeFoodLog, addBurnCal, removeBurnLog, setMyNote, getFrequentFoods,
   syncToCloud, fetchPartnerFromCloud, getCachedPartner, saveDeepSeekKeyLocal
 } from './store.js';
-import { compressImageFile, recognizeFoodPhoto, estimateFoodText, estimateSportWithAI } from './ai.js';
+import { compressImageFile, extractFoodCutout, recognizeFoodPhoto, estimateFoodText, estimateSportWithAI } from './ai.js';
 import { artHeroRings, artFineWorkout, artFineDiet, artPlanCard, artHighFive } from './illustrations.js';
 import { CARTOON_AVATARS, renderAvatarContent } from './avatars.js';
 
@@ -39,7 +39,10 @@ const ui = {
   fanType: null,
   fanFilter: 'all',
   fanMacro: 'protein',
-  fanIdx: 0
+  fanIdx: 0,
+  photoScanning: false,
+  scanThumb: '',
+  justLanded: false
 };
 
 let demoTimer = null;
@@ -796,9 +799,59 @@ function openQuickLogModal(tab = 'diet') {
   ui.quickLogTab = tab;
   ui.draftFood = null;
   ui.draftSport = null;
+  ui.photoScanning = false;
+  ui.scanThumb = '';
+  ui.justLanded = false;
   document.getElementById('tabBar').classList.add('hidden');
   document.getElementById('appRoot').classList.add('sheet-open');
   renderQuickLogModal();
+}
+
+function getFrequentQuickList() {
+  const realFreq = getFrequentFoods() || [];
+  const merged = [];
+  const seen = new Set();
+  for (const it of realFreq) {
+    if (!it?.name || seen.has(it.name)) continue;
+    seen.add(it.name);
+    merged.push({ ...it, isReal: true });
+    if (merged.length >= 6) break;
+  }
+  const extraDefaults = [
+    ...QUICK_FAVORITES,
+    { name: '牛油果滑蛋吐司', cal: 340, p: 16, c: 28, f: 18 },
+    { name: '香煎三文鱼饭', cal: 520, p: 36, c: 48, f: 19 },
+    { name: '酸奶蓝莓燕麦', cal: 360, p: 18, c: 50, f: 9 },
+    { name: '荞麦冷面鸡丝', cal: 410, p: 34, c: 48, f: 8 }
+  ];
+  for (const f of extraDefaults) {
+    if (merged.length >= 6) break;
+    if (!seen.has(f.name)) {
+      seen.add(f.name);
+      merged.push({ ...f, isReal: false });
+    }
+  }
+  return merged;
+}
+
+function renderMiniMacroRing(val, goal, color, trackColor, label) {
+  const r = 22;
+  const circ = 2 * Math.PI * r;
+  const pct = Math.max(0.06, Math.min(1, (Number(val) || 0) / Math.max(1, goal)));
+  const offset = circ * (1 - pct);
+  return `
+    <div class="ql-mr-pill">
+      <div class="ql-mr-svgbox">
+        <svg viewBox="0 0 54 54">
+          <circle cx="27" cy="27" r="${r}" fill="none" stroke="${trackColor}" stroke-width="5.5" />
+          <circle class="${ui.justLanded ? 'ql-mr-anim' : ''}" cx="27" cy="27" r="${r}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round"
+            stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
+        </svg>
+        <div class="ql-mr-num">${Math.round(Number(val) || 0)}g</div>
+      </div>
+      <div class="ql-mr-lbl">${label}</div>
+    </div>
+  `;
 }
 
 function renderQuickLogModal() {
@@ -811,15 +864,10 @@ function renderQuickLogModal() {
   const maxVal = isSwimDist ? 3000 : 120;
   const stepVal = isSwimDist ? 100 : 5;
   const curKcal = ui.draftSport ? ui.draftSport.cal : calcCurrentSportKcal(s);
-  const favIcons = [
-    { bg: '#EFE9FF', em: '☕' },
-    { bg: '#E0F2FE', em: '🥤' },
-    { bg: '#DCFCE7', em: '🍗' },
-    { bg: '#FEF3C7', em: '🥚' }
-  ];
+  const freqList = getFrequentQuickList();
 
   document.getElementById('modalHost').innerHTML = `
-    <div class="sheet-mask" data-action="closeModal">
+    <div class="sheet-mask" id="sheetMask" data-action="closeModal">
       <div class="sheet" id="activeSheet" data-stop="1">
         <div class="sheet-handle"></div>
         <div class="sheet-head">
@@ -828,67 +876,93 @@ function renderQuickLogModal() {
         </div>
 
         <div class="seg-wide">
-          <div class="seg-wide-slider" style="transform:translateX(${ui.quickLogTab === 'exercise' ? '100%' : '0%'})"></div>
-          <button class="${ui.quickLogTab === 'diet' ? 'active' : ''}" data-action="qlTab" data-tab="diet">饮食</button>
-          <button class="${ui.quickLogTab === 'exercise' ? 'active' : ''}" data-action="qlTab" data-tab="exercise">运动</button>
+          <div class="seg-wide-slider ${ui.quickLogTab === 'exercise' ? 'is-sport' : ''}" style="transform:translateX(${ui.quickLogTab === 'exercise' ? '100%' : '0%'})"></div>
+          <button class="${ui.quickLogTab === 'diet' ? 'active' : ''}" data-action="qlTab" data-tab="diet">记饮食</button>
+          <button class="${ui.quickLogTab === 'exercise' ? 'active' : ''}" data-action="qlTab" data-tab="exercise">记运动</button>
         </div>
 
         ${ui.quickLogTab === 'diet' ? `
-          <label class="shutter-card">
-            <div class="shutter-left">
-              <div class="shutter-lens">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          ${ui.photoScanning ? `
+            <div class="ql-scan-stage" id="qlScanStage">
+              <div class="ql-scan-ring"></div>
+              <div class="ql-scan-frame">
+                <img id="qlScanImg" src="${ui.scanThumb}" alt="识别中" />
+                <div class="ql-scan-beam"></div>
+              </div>
+              <div class="ql-scan-status">✨ AI 正在分析蛋白 / 碳水 / 脂肪并抠图...</div>
+            </div>
+          ` : `
+            <label class="ql-hero-capture">
+              <div class="ql-cam-orb">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
                   <circle cx="12" cy="13" r="4"/>
                 </svg>
               </div>
-              <div>
-                <div class="shutter-title">拍一餐</div>
-                <div class="shutter-sub">AI 识别热量与蛋白</div>
+              <div class="ql-cam-copy">
+                <div class="ql-cam-title">拍照识别餐食</div>
+                <div class="ql-cam-sub">自动分析蛋白 / 碳水 / 脂肪并抠图</div>
               </div>
+              <span class="ql-cam-arrow">›</span>
+              <input type="file" accept="image/*" id="foodPhotoInput" style="display:none" />
+            </label>
+          `}
+
+          <div class="ql-manual-bar">
+            <input id="foodTextInput" placeholder="手动输入吃了什么，如牛肉面、煎蛋..." />
+            <button class="ql-send-btn" data-action="estimateFoodText" aria-label="估算">↑</button>
+          </div>
+
+          ${!d ? `
+            <div class="ql-freq-head">
+              <span class="ql-freq-title">常记推荐</span>
+              <span style="font-size:11px;font-weight:700;color:var(--ink-3);">轻点直接记入</span>
             </div>
-            <div class="shutter-arrow">›</div>
-            <input type="file" accept="image/*" id="foodPhotoInput" style="display:none" />
-          </label>
-
-          <div class="pill-search">
-            <input id="foodTextInput" placeholder="输入食物，如牛肉面" />
-            <button class="pill-go" data-action="estimateFoodText" aria-label="估算">↑</button>
-          </div>
-
-          <div class="rec-tabs">
-            ${['早餐', '午餐', '晚餐', '加餐'].map((m) => `
-              <button class="rec-tab ${ui.mealType === m ? 'active' : ''}" data-action="setMealType" data-meal="${m}">${m}</button>
-            `).join('')}
-          </div>
-
-          ${d ? `
-            <div class="dial-card" style="text-align:left;">
-              <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;">
-                ${d.thumb ? `<img src="${d.thumb}" style="width:48px;height:48px;border-radius:14px;object-fit:cover;" />` : ''}
-                <div style="font-size:12px;color:#B45309;font-weight:800;">${esc(d.statusMsg || '可自由微调')}</div>
-              </div>
-              <input class="input" id="draftName" value="${esc(d.name)}" style="margin-bottom:8px;" />
-              <div class="form-grid">
-                <div class="field"><label>热量 kcal</label><input class="input" type="number" id="draftCal" value="${d.cal}" /></div>
-                <div class="field"><label>蛋白 g</label><input class="input" type="number" id="draftP" value="${d.p}" /></div>
-              </div>
-              <div class="oil-grid">
-                <button class="oil-btn ${d.oilOffset === -60 ? 'active' : ''}" data-action="setOil" data-off="-60">少油<small>-60</small></button>
-                <button class="oil-btn ${d.oilOffset === 0 ? 'active' : ''}" data-action="setOil" data-off="0">正常<small>基准</small></button>
-                <button class="oil-btn ${d.oilOffset === 110 ? 'active' : ''}" data-action="setOil" data-off="110">偏油<small>+110</small></button>
-              </div>
-              <button class="btn btn-primary btn-full" data-action="confirmDraftFood">记入 · ${finalCal} kcal</button>
+            <div class="ql-freq-grid">
+              ${freqList.map((f, idx) => {
+                const img = f.thumb || pickDishPlateImg(f.name, '');
+                return `
+                  <button class="ql-freq-card" data-action="addQuickFreq" data-idx="${idx}">
+                    <img class="ql-freq-plate" src="${img}" alt="${esc(f.name)}" />
+                    <span class="ql-freq-name">${esc(f.name)}</span>
+                    <span class="ql-freq-cal">${f.cal} kcal</span>
+                  </button>
+                `;
+              }).join('')}
             </div>
           ` : `
-            <div class="food-tiles">
-              ${QUICK_FAVORITES.map((f, idx) => `
-                <button class="food-tile" data-action="addQuickFav" data-idx="${idx}">
-                  <span class="ft-ico" style="background:${favIcons[idx].bg}">${favIcons[idx].em}</span>
-                  <span class="ft-name">${esc(f.name.slice(0, 4))}</span>
-                  <span class="ft-cal">${f.cal}</span>
-                </button>
-              `).join('')}
+            <!-- 底部抠图落地结果卡：左侧抠图餐盘贴纸 + 右侧菜名/热量 + 蛋白/碳水/脂肪三环 -->
+            <div class="ql-result-dock" id="qlResultDock">
+              <div class="ql-res-top">
+                <div class="ql-sticker-slot" id="qlStickerSlot">
+                  <img class="ql-sticker-img ${d.cutoutMode === 'alpha' ? '' : 'is-plate'}" src="${d.cutoutUrl || d.thumb || pickDishPlateImg(d.name, '')}" alt="${esc(d.name)}" />
+                </div>
+                <div class="ql-res-meta">
+                  <span class="ql-res-badge">${esc(d.statusMsg || '已智能识别')}</span>
+                  <input class="ql-res-name-inp" id="draftName" value="${esc(d.name)}" />
+                  <div class="ql-res-kcal-row">
+                    <input class="ql-res-kcal-inp" type="number" id="draftCal" value="${finalCal}" />
+                    <span class="ql-res-kcal-unit">kcal</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ql-macro-rings-3">
+                ${renderMiniMacroRing(d.p, 60, '#4F917D', 'rgba(79,145,125,0.16)', '蛋白质')}
+                ${renderMiniMacroRing(d.c, 90, '#F0AE3C', 'rgba(240,174,60,0.18)', '碳水')}
+                ${renderMiniMacroRing(d.f, 35, '#DF6886', 'rgba(223,104,134,0.16)', '脂肪')}
+              </div>
+
+              <div class="ql-oil-row">
+                <button class="ql-oil-chip ${d.oilOffset === -60 ? 'active' : ''}" data-action="setOil" data-off="-60">清淡少油<small>-60 kcal</small></button>
+                <button class="ql-oil-chip ${d.oilOffset === 0 ? 'active' : ''}" data-action="setOil" data-off="0">正常烹饪<small>基准</small></button>
+                <button class="ql-oil-chip ${d.oilOffset === 110 ? 'active' : ''}" data-action="setOil" data-off="110">偏油外卖<small>+110 kcal</small></button>
+              </div>
+
+              <div style="display:flex;gap:8px;">
+                <button class="fan-btn-ghost" data-action="clearDraftFood" style="padding:12px 16px;">重拍</button>
+                <button class="ql-confirm-btn" data-action="confirmDraftFood" style="flex:1;">记入这一餐 · ${finalCal} kcal</button>
+              </div>
             </div>
           `}
         ` : `
@@ -1166,16 +1240,58 @@ function openRolePickerModal(closable = false) {
 /* ==================== 二级菜单：总消耗明细 / 已摄入明细 / 智能补营养推荐（水平扇形叠放滑卡） ==================== */
 function pickDishPlateImg(name = '', mealType = '') {
   const txt = `${mealType} ${name}`;
-  if (/早|蛋|奶|拿铁|咖啡|吐司|燕麦|豆浆/.test(txt)) return './assets/icons3d/bowl_breakfast.png';
-  if (/沙拉|轻食|蔬|牛油果|西兰花|果/.test(txt)) return './assets/icons3d/bowl_salad.png';
-  if (/鸡胸|藜麦|三文鱼|虾|牛肉|蛋白/.test(txt)) return './assets/icons3d/bowl_chicken.png';
-  return './assets/icons3d/bowl_teriyaki.png';
+  if (/三文鱼|刺|金枪/.test(txt)) return './assets/icons3d/bowl_salmon.png';
+  if (/番茄.*牛|豆腐锅|肥牛|冬瓜/.test(txt)) return './assets/icons3d/bowl_tomato_beef.png';
+  if (/牛肉面|汤面|面馆/.test(txt)) return './assets/icons3d/bowl_beef_noodle.png';
+  if (/麻辣烫|串|火锅|吊龙/.test(txt)) return './assets/icons3d/bowl_malatang.png';
+  if (/荞麦|冷面|拌面/.test(txt)) return './assets/icons3d/bowl_soba_chicken.png';
+  if (/虾|西兰花|海鲜|鱼柳/.test(txt)) return './assets/icons3d/bowl_shrimp_broc.png';
+  if (/酸奶|燕麦|蓝莓|希腊|坚果/.test(txt)) return './assets/icons3d/bowl_yogurt_oat.png';
+  if (/紫薯|玉米|红薯|土豆/.test(txt)) return './assets/icons3d/bowl_sweet_potato.png';
+  if (/牛油果|吐司|贝果|煎蛋/.test(txt)) return './assets/icons3d/bowl_avo_toast.png';
+  if (/三明治|赛百味|豆浆/.test(txt)) return './assets/icons3d/bowl_sandwich_soy.png';
+  if (/拿铁|美式|咖啡|蛋白棒|蛋白粉|香蕉|魔芋/.test(txt)) return './assets/icons3d/bowl_latte_snack.png';
+  if (/卤牛肉|杂粮饭|猪脚|牛肉|饭/.test(txt) && !/照烧|鸡腿/.test(txt)) return './assets/icons3d/bowl_beef_rice.png';
+  if (/照烧|鸡腿|白切鸡|烤鸡/.test(txt)) return './assets/icons3d/bowl_teriyaki.png';
+  if (/沙拉|轻食|黄瓜|木耳|蔬/.test(txt)) return './assets/icons3d/bowl_salad.png';
+  if (/鸡胸|藜麦|蛋白/.test(txt)) return './assets/icons3d/bowl_chicken.png';
+  if (/早|蛋|奶|包/.test(txt)) return './assets/icons3d/bowl_breakfast.png';
+  // 根据名称哈希在 16 款精美俯拍餐盘里稳定分配，不重复单调
+  const pool = [
+    './assets/icons3d/bowl_chicken.png', './assets/icons3d/bowl_salmon.png',
+    './assets/icons3d/bowl_beef_rice.png', './assets/icons3d/bowl_teriyaki.png',
+    './assets/icons3d/bowl_shrimp_broc.png', './assets/icons3d/bowl_soba_chicken.png',
+    './assets/icons3d/bowl_salad.png', './assets/icons3d/bowl_tomato_beef.png',
+    './assets/icons3d/bowl_yogurt_oat.png', './assets/icons3d/bowl_avo_toast.png',
+    './assets/icons3d/bowl_sandwich_soy.png', './assets/icons3d/bowl_sweet_potato.png',
+    './assets/icons3d/bowl_beef_noodle.png', './assets/icons3d/bowl_malatang.png',
+    './assets/icons3d/bowl_breakfast.png', './assets/icons3d/bowl_latte_snack.png'
+  ];
+  let h = 0;
+  for (let i = 0; i < txt.length; i++) h = (h * 31 + txt.charCodeAt(i)) >>> 0;
+  return pool[h % pool.length];
 }
 
 function pickBurn3DIcon(label = '') {
   if (/泳/.test(label)) return './assets/icons3d/swim.png';
   if (/推|拉|腿|胸|背|肩|力量|哑铃|深蹲|卧推/.test(label)) return './assets/icons3d/dumbbell.png';
   return './assets/icons3d/flame.png';
+}
+
+function dailySeedShuffle(list, salt = '') {
+  const seedStr = `${getTodayDateStr()}_${salt}`;
+  let seed = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    seed ^= seedStr.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
 }
 
 function getSmartMacroRecs(macro, summary) {
@@ -1187,14 +1303,32 @@ function getSmartMacroRecs(macro, summary) {
   ];
   const remain = macro === 'protein' ? summary.proteinRemain : (macro === 'carb' ? summary.carbRemain : summary.fatRemain);
   const key = macro === 'protein' ? 'p' : (macro === 'carb' ? 'c' : 'f');
-  return [...all]
+  // 取最符合当前营养素缺口的前 12 道，每天按日期自动洗牌换顺序与组合，保证新鲜感且餐盘图不重样
+  const topPool = [...all]
     .sort((a, b) => {
-      // 优先推荐贴近剩余额且该营养素密度高的餐食
-      const sa = (Number(a[key]) || 0) * 1.4 - Math.abs((Number(a[key]) || 0) - Math.max(15, remain)) * 0.4;
-      const sb = (Number(b[key]) || 0) * 1.4 - Math.abs((Number(b[key]) || 0) - Math.max(15, remain)) * 0.4;
+      const sa = (Number(a[key]) || 0) * 1.4 - Math.abs((Number(a[key]) || 0) - Math.max(15, remain)) * 0.35;
+      const sb = (Number(b[key]) || 0) * 1.4 - Math.abs((Number(b[key]) || 0) - Math.max(15, remain)) * 0.35;
       return sb - sa;
     })
-    .slice(0, 6);
+    .slice(0, 12);
+
+  const shuffled = dailySeedShuffle(topPool, macro);
+  // 尽量让前 8 张的餐盘图互不重复
+  const picked = [];
+  const usedImgs = new Set();
+  for (const item of shuffled) {
+    const img = pickDishPlateImg(item.name, item.mealType);
+    if (!usedImgs.has(img)) {
+      usedImgs.add(img);
+      picked.push(item);
+    }
+    if (picked.length >= 8) break;
+  }
+  for (const item of shuffled) {
+    if (picked.length >= 8) break;
+    if (!picked.includes(item)) picked.push(item);
+  }
+  return picked;
 }
 
 function openBurnMenu(filter = 'all') {
@@ -1386,7 +1520,6 @@ function renderFanMenu() {
       <div id="fanSheet" class="fan-sheet" data-stop="1">
         <div id="fanHandle" class="fan-handle-area">
           <div class="fan-handle-bar"></div>
-          <div class="fan-handle-tip">下拉返回 · 左右滑动切卡</div>
         </div>
         <div class="fan-head">
           <div class="fan-eyebrow">${eyebrow}</div>
@@ -1504,43 +1637,65 @@ function bindFanCarousel(total, onSelect) {
 
 function bindFanSheetDismiss() {
   const sheet = document.getElementById('fanSheet');
-  const handle = document.getElementById('fanHandle');
+  const mask = document.getElementById('fanMask');
   const root = document.getElementById('appRoot');
-  if (!sheet || !handle) return;
-  let sy = 0, dy = 0, active = false;
+  if (!sheet) return;
+  let sy = 0, sx = 0, dy = 0, active = false, pulling = false;
 
   function onStart(e) {
+    // 忽略卡片舞台内部的水平拖拽与按钮点击
+    if (e.target.closest('button')) return;
+    if (e.target.closest('#fanStage')) return;
     const pt = e.touches ? e.touches[0] : e;
-    sy = pt.clientY; dy = 0; active = true;
-    sheet.style.transition = 'none';
+    sy = pt.clientY; sx = pt.clientX; dy = 0; active = true; pulling = false;
   }
   function onMove(e) {
     if (!active) return;
     const pt = e.touches ? e.touches[0] : e;
-    dy = Math.max(0, pt.clientY - sy);
-    if (dy > 4 && e.cancelable) e.preventDefault();
-    sheet.style.transform = `translate3d(0, ${dy}px, 0)`;
+    const rawDy = pt.clientY - sy;
+    const rawDx = pt.clientX - sx;
+    if (!pulling) {
+      if (rawDy > 8 && rawDy > Math.abs(rawDx)) {
+        pulling = true;
+        sheet.style.transition = 'none';
+        if (mask) mask.style.transition = 'none';
+      } else {
+        return;
+      }
+    }
+    dy = Math.max(0, rawDy);
+    if (e.cancelable) e.preventDefault();
+    const p = Math.min(1, dy / 300);
+    const sc = 1 - p * 0.08;
+    sheet.style.transform = `translate3d(0, ${dy}px, 0) scale(${sc.toFixed(3)})`;
+    sheet.style.borderRadius = `${34 + p * 10}px ${34 + p * 10}px 0 0`;
+    if (mask) mask.style.background = `rgba(34, 24, 34, ${(0.34 * (1 - p * 0.72)).toFixed(3)})`;
     if (root) {
-      const p = Math.min(1, dy / 280);
+      root.style.transition = 'none';
       root.style.transform = `scale(${(0.93 + 0.07 * p).toFixed(3)})`;
+      root.style.filter = `brightness(${(0.94 + 0.06 * p).toFixed(3)})`;
     }
   }
   function onEnd() {
     if (!active) return;
     active = false;
-    if (root) root.style.transform = '';
-    if (dy > 90) {
+    if (!pulling) return;
+    if (root) { root.style.transition = ''; root.style.transform = ''; root.style.filter = ''; }
+    if (mask) { mask.style.transition = ''; mask.style.background = ''; }
+    if (dy > 95) {
       closeFanMenu();
     } else {
-      sheet.style.transition = 'transform 0.36s cubic-bezier(0.22, 1.18, 0.36, 1)';
-      sheet.style.transform = 'translate3d(0, 0, 0)';
+      sheet.style.transition = 'transform 0.36s cubic-bezier(0.22, 1.18, 0.36, 1), border-radius 0.32s ease';
+      sheet.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      sheet.style.borderRadius = '';
     }
   }
 
-  handle.addEventListener('touchstart', onStart, { passive: true });
-  handle.addEventListener('touchmove', onMove, { passive: false });
-  handle.addEventListener('touchend', onEnd);
-  handle.addEventListener('mousedown', onStart);
+  sheet.addEventListener('touchstart', onStart, { passive: true });
+  sheet.addEventListener('touchmove', onMove, { passive: false });
+  sheet.addEventListener('touchend', onEnd);
+  sheet.addEventListener('touchcancel', onEnd);
+  sheet.addEventListener('mousedown', onStart);
   window.addEventListener('mousemove', onMove);
   window.addEventListener('mouseup', onEnd);
 }
@@ -1558,22 +1713,46 @@ function closeModal() {
 /* ==================== 手势绑定 ==================== */
 function bindSheetDragDismiss() {
   const sheet = document.getElementById('activeSheet');
+  const mask = sheet?.closest('.sheet-mask');
+  const root = document.getElementById('appRoot');
   if (!sheet) return;
   let startY = 0, dy = 0, tracking = false;
   sheet.addEventListener('touchstart', (e) => {
-    if (sheet.scrollTop <= 2 && e.touches[0]) { startY = e.touches[0].clientY; dy = 0; tracking = true; }
+    if (sheet.scrollTop <= 2 && e.touches[0] && !e.target.closest('input[type="range"]')) {
+      startY = e.touches[0].clientY; dy = 0; tracking = true;
+    }
   }, { passive: true });
   sheet.addEventListener('touchmove', (e) => {
     if (!tracking || !e.touches[0]) return;
     dy = e.touches[0].clientY - startY;
-    if (dy > 8) { sheet.style.transition = 'none'; sheet.style.transform = `translateY(${dy}px)`; e.preventDefault(); }
+    if (dy > 8) {
+      const p = Math.min(1, dy / 300);
+      sheet.style.transition = 'none';
+      sheet.style.transform = `translate3d(0, ${dy}px, 0) scale(${(1 - p * 0.08).toFixed(3)})`;
+      sheet.style.borderRadius = `${34 + p * 10}px ${34 + p * 10}px 0 0`;
+      if (mask) mask.style.background = `rgba(34, 24, 34, ${(0.34 * (1 - p * 0.72)).toFixed(3)})`;
+      if (root) {
+        root.style.transition = 'none';
+        root.style.transform = `scale(${(0.93 + 0.07 * p).toFixed(3)})`;
+        root.style.filter = `brightness(${(0.94 + 0.06 * p).toFixed(3)})`;
+      }
+      if (e.cancelable) e.preventDefault();
+    }
   }, { passive: false });
   sheet.addEventListener('touchend', () => {
     if (!tracking) return;
     tracking = false;
-    sheet.style.transition = 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)';
-    if (dy > 110) { sheet.style.transform = 'translateY(100%)'; setTimeout(closeModal, 200); }
-    else sheet.style.transform = 'translateY(0)';
+    if (root) { root.style.transition = ''; root.style.transform = ''; root.style.filter = ''; }
+    if (mask) { mask.style.background = ''; }
+    sheet.style.transition = 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.28s ease';
+    if (dy > 105) {
+      if (mask) mask.classList.add('closing');
+      sheet.style.transform = 'translate3d(0, 100%, 0) scale(0.9)';
+      setTimeout(closeModal, 210);
+    } else {
+      sheet.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      sheet.style.borderRadius = '';
+    }
   });
 }
 
@@ -1725,31 +1904,72 @@ document.addEventListener('click', async (e) => {
     if (!q) return showToast('先输入吃了什么');
     showToast('AI 估算中...');
     const res = await estimateFoodText(q);
-    ui.draftFood = { ...res, thumb: '', oilOffset: 0, statusMsg: 'AI 已估算，可微调' };
+    ui.justLanded = true;
+    ui.draftFood = { ...res, thumb: '', cutoutUrl: pickDishPlateImg(res.name, ''), cutoutMode: 'plate', oilOffset: 0, statusMsg: 'AI 已估算 · 可微调' };
+    return renderQuickLogModal();
+  }
+
+  if (act === 'clearDraftFood') {
+    ui.draftFood = null;
+    ui.photoScanning = false;
+    ui.justLanded = false;
     return renderQuickLogModal();
   }
 
   if (act === 'setOil' && ui.draftFood) {
     ui.draftFood.name = document.getElementById('draftName')?.value || ui.draftFood.name;
-    ui.draftFood.cal = Number(document.getElementById('draftCal')?.value) || ui.draftFood.cal;
-    ui.draftFood.p = Number(document.getElementById('draftP')?.value) || ui.draftFood.p;
+    const shownCal = Number(document.getElementById('draftCal')?.value);
+    if (shownCal > 0) ui.draftFood.cal = shownCal - (ui.draftFood.oilOffset || 0);
     ui.draftFood.oilOffset = Number(target.dataset.off) || 0;
+    ui.justLanded = false;
     return renderQuickLogModal();
   }
 
   if (act === 'confirmDraftFood' && ui.draftFood) {
     const name = document.getElementById('draftName')?.value?.trim() || ui.draftFood.name;
-    const baseCal = Number(document.getElementById('draftCal')?.value) || 0;
-    const p = Number(document.getElementById('draftP')?.value) || 0;
-    const finalCal = Math.max(0, baseCal + (ui.draftFood.oilOffset || 0));
-    addFoodLog({ mealType: ui.mealType, name, cal: finalCal, p, c: ui.draftFood.c || Math.round((finalCal * 0.45) / 4), f: ui.draftFood.f || Math.round((finalCal * 0.25) / 9), thumb: ui.draftFood.thumb || '' });
-    showToast(`已记入 ${finalCal} kcal`);
+    const shownCal = Number(document.getElementById('draftCal')?.value) || 0;
+    const finalCal = Math.max(0, shownCal);
+    const slot = document.getElementById('qlStickerSlot');
+    if (slot) {
+      const r = slot.getBoundingClientRect();
+      spawnBurst(r.left + r.width / 2, r.top + r.height / 2, ['✨', '🍽️', '💛', '🎉']);
+    }
+    addFoodLog({
+      mealType: getDefaultMealType(),
+      name,
+      cal: finalCal,
+      p: ui.draftFood.p || 20,
+      c: ui.draftFood.c || Math.round((finalCal * 0.45) / 4),
+      f: ui.draftFood.f || Math.round((finalCal * 0.25) / 9),
+      thumb: ui.draftFood.cutoutUrl || ui.draftFood.thumb || ''
+    });
+    showToast(`已记入 · ${name} (${finalCal} kcal)`);
     return closeModal();
+  }
+
+  if (act === 'addQuickFreq') {
+    const item = getFrequentQuickList()[Number(target.dataset.idx)];
+    if (item) {
+      addFoodLog({
+        mealType: getDefaultMealType(),
+        name: item.name,
+        cal: item.cal,
+        p: item.p || 10,
+        c: item.c || 15,
+        f: item.f || 5,
+        thumb: item.thumb || ''
+      });
+      const r = target.getBoundingClientRect();
+      spawnBurst(r.left + r.width / 2, r.top + r.height / 2, ['✨', '💛', '😋']);
+      showToast(`已记入 ${item.name}`);
+      closeModal();
+    }
+    return;
   }
 
   if (act === 'addQuickFav') {
     const item = QUICK_FAVORITES[Number(target.dataset.idx)];
-    if (item) { addFoodLog({ mealType: ui.mealType, ...item }); showToast(`已记入 ${item.name}`); closeModal(); }
+    if (item) { addFoodLog({ mealType: getDefaultMealType(), ...item }); showToast(`已记入 ${item.name}`); closeModal(); }
     return;
   }
 
@@ -1881,6 +2101,14 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+// 手动输入回车估算
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'foodTextInput') {
+    e.preventDefault();
+    document.querySelector('[data-action="estimateFoodText"]')?.click();
+  }
+});
+
 // 滑尺实时响应
 document.addEventListener('input', (e) => {
   if (e.target.id === 'sportRangeSlider' || e.target.id === 'customSportName') {
@@ -1897,20 +2125,95 @@ document.addEventListener('input', (e) => {
   }
 });
 
-// 拍照识图 & 头像上传
+// 拍照识图（AI 扫描 + 智能抠图 + 飞行落地过渡动画）& 头像上传
+function animateCutoutFlyToBottom(cutoutUrl, fromRect) {
+  const slot = document.getElementById('qlStickerSlot');
+  if (!slot || !fromRect) return;
+  const toRect = slot.getBoundingClientRect();
+  const flyer = document.createElement('img');
+  flyer.src = cutoutUrl;
+  flyer.className = 'ql-fly-sticker';
+  flyer.style.left = `${fromRect.left + fromRect.width / 2 - 56}px`;
+  flyer.style.top = `${fromRect.top + fromRect.height / 2 - 56}px`;
+  flyer.style.transform = 'scale(1.18) rotate(-8deg)';
+  document.body.appendChild(flyer);
+
+  // 隐藏槽位原图，等飞行贴纸落位后无缝显示
+  const slotImg = slot.querySelector('.ql-sticker-img');
+  if (slotImg) slotImg.style.opacity = '0';
+
+  requestAnimationFrame(() => {
+    const dx = (toRect.left + toRect.width / 2) - (fromRect.left + fromRect.width / 2);
+    const dy = (toRect.top + toRect.height / 2) - (fromRect.top + fromRect.height / 2);
+    flyer.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(0.79) rotate(0deg)`;
+  });
+
+  setTimeout(() => {
+    if (slotImg) slotImg.style.opacity = '1';
+    flyer.style.opacity = '0';
+    spawnBurst(toRect.left + toRect.width / 2, toRect.top + toRect.height / 2, ['✨', '💛']);
+    setTimeout(() => flyer.remove(), 220);
+  }, 590);
+}
+
 document.addEventListener('change', async (e) => {
   if (e.target.id === 'foodPhotoInput' && e.target.files?.[0]) {
-    showToast('AI 识图中...');
     try {
-      const dataUrl = await compressImageFile(e.target.files[0], 512, 0.55);
-      ui.draftFood = { name: '识别中...', cal: 500, p: 28, c: 50, f: 15, thumb: dataUrl, oilOffset: 0, statusMsg: 'AI 识别中，约 3~5 秒...' };
+      const t0 = performance.now();
+      const dataUrl = await compressImageFile(e.target.files[0], 512, 0.58);
+      ui.photoScanning = true;
+      ui.scanThumb = dataUrl;
+      ui.draftFood = null;
+      ui.justLanded = false;
       renderQuickLogModal();
-      const res = await recognizeFoodPhoto(dataUrl);
-      ui.draftFood = res.ok
-        ? { ...res, thumb: dataUrl, oilOffset: 0, statusMsg: 'AI 识别完成，可微调' }
-        : { name: '拍照餐食', cal: 520, p: 28, c: 52, f: 16, thumb: dataUrl, oilOffset: 0, statusMsg: res.reason };
+
+      const scanImg = document.getElementById('qlScanImg');
+      const fromRect = scanImg ? scanImg.getBoundingClientRect() : null;
+
+      // 并行执行：纯前端智能抠图 + DeepSeek 识别三大营养素
+      const [cutoutRes, aiRes] = await Promise.all([
+        extractFoodCutout(dataUrl, 260),
+        recognizeFoodPhoto(dataUrl)
+      ]);
+
+      // 保证最少有 950ms 优雅扫描动画节奏，不闪屏
+      const elapsed = performance.now() - t0;
+      if (elapsed < 950) await new Promise((r) => setTimeout(r, 950 - elapsed));
+
+      // 切换前再精确读取一次扫描图位置，保证飞行贴纸起点零偏移
+      const latestScanImg = document.getElementById('qlScanImg');
+      const liveFromRect = latestScanImg ? latestScanImg.getBoundingClientRect() : fromRect;
+
+      ui.photoScanning = false;
+      ui.justLanded = true;
+      ui.draftFood = aiRes.ok
+        ? {
+            ...aiRes,
+            thumb: dataUrl,
+            cutoutUrl: cutoutRes.url,
+            cutoutMode: cutoutRes.mode,
+            oilOffset: 0,
+            statusMsg: cutoutRes.mode === 'alpha' ? '已自动抠图 · AI 识别完成' : '已生成餐盘贴纸 · AI 识别完成'
+          }
+        : {
+            name: '拍照餐食',
+            cal: 480,
+            p: 26,
+            c: 48,
+            f: 15,
+            thumb: dataUrl,
+            cutoutUrl: cutoutRes.url,
+            cutoutMode: cutoutRes.mode,
+            oilOffset: 0,
+            statusMsg: aiRes.reason || '可手动微调营养素'
+          };
       renderQuickLogModal();
-    } catch (err) { showToast('图片处理失败'); }
+      animateCutoutFlyToBottom(cutoutRes.url, liveFromRect);
+    } catch (err) {
+      ui.photoScanning = false;
+      renderQuickLogModal();
+      showToast('图片处理失败，请重试');
+    }
   } else if (e.target.id === 'avatarInput' && e.target.files?.[0]) {
     try {
       const dataUrl = await compressImageFile(e.target.files[0], 220, 0.72);
