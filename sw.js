@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lightfit-pwa-v19';
+const CACHE_NAME = 'lightfit-pwa-v20';
 
 const CORE_ASSETS = [
   '/',

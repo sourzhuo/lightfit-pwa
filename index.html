@@ -8,13 +8,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="轻衡" />
   <meta name="theme-color" content="#DF6886" />
-  <link rel="manifest" href="./manifest.json?v=19" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=19" />
+  <link rel="manifest" href="./manifest.json?v=20" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=20" />
   <link rel="apple-touch-startup-image" href="./assets/splash-berry.png" />
-  <link rel="icon" type="image/png" href="./assets/icon-192.png?v=19" />
+  <link rel="icon" type="image/png" href="./assets/icon-192.png?v=20" />
 
   <!-- 并发预加载核心 ES 模块，消除串行瀑布流 -->
-  <link rel="modulepreload" href="./js/app.js?v=19" />
+  <link rel="modulepreload" href="./js/app.js?v=20" />
   <link rel="modulepreload" href="./js/store.js" />
   <link rel="modulepreload" href="./js/data.js" />
   <link rel="modulepreload" href="./js/ai.js" />
@@ -30,7 +30,7 @@
   <link rel="preload" as="image" href="./assets/avatars/boy3d.png" />
   <link rel="preload" as="image" href="./assets/avatars/girl3d.png" />
 
-  <link rel="stylesheet" href="./styles/app.css?v=19" />
+  <link rel="stylesheet" href="./styles/app.css?v=20" />
 
   <!-- 方案 C：零等待内联启动动画（GPU 仅合成 transform/opacity，绝不卡死） -->
   <style>
@@ -45,34 +45,35 @@
       justify-content: center;
       gap: 14px;
       background: var(--lf-splash-bg, linear-gradient(160deg, #E46E8C 0%, #DF6483 55%, #D85B7B 100%));
-      transition: opacity 0.34s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: opacity 0.55s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
       will-change: opacity, transform;
     }
     #lfSplash.lf-skip { display: none !important; }
     #lfSplash.lf-exit {
       opacity: 0;
-      transform: scale(1.06);
+      transform: scale(1.07);
       pointer-events: none;
     }
     .lf-splash-svg {
-      width: 96px;
-      height: 96px;
-      animation: lfRingsPop 0.48s cubic-bezier(0.22, 1.24, 0.36, 1) both;
+      width: 104px;
+      height: 104px;
+      animation: lfRingsPop 0.85s cubic-bezier(0.22, 1.22, 0.36, 1) both;
     }
     .lf-splash-title {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
-      font-size: 26px;
+      font-size: 27px;
       font-weight: 900;
-      letter-spacing: 2px;
+      letter-spacing: 3px;
       color: #FCF8F1;
-      animation: lfWordRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+      animation: lfWordRise 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
     }
     @keyframes lfRingsPop {
-      0% { opacity: 0; transform: scale(0.68) rotate(-14deg); }
+      0% { opacity: 0; transform: scale(0.62) rotate(-20deg); }
+      68% { opacity: 1; transform: scale(1.04) rotate(2deg); }
       100% { opacity: 1; transform: scale(1) rotate(0deg); }
     }
     @keyframes lfWordRise {
-      0% { opacity: 0; transform: translateY(10px); }
+      0% { opacity: 0; transform: translateY(14px); }
       100% { opacity: 1; transform: translateY(0); }
     }
   </style>
@@ -107,14 +108,14 @@
         var el = document.getElementById('lfSplash');
         if (!el) return;
         if (skip) { el.remove(); return; }
-        var wait = Math.max(0, 380 - (Date.now() - t0));
+        var wait = Math.max(0, 1050 - (Date.now() - t0));
         setTimeout(function () {
           el.classList.add('lf-exit');
-          setTimeout(function () { el.remove(); }, 380);
+          setTimeout(function () { el.remove(); }, 600);
         }, wait);
       };
-      // 硬兜底：无论网络或脚本如何，最多 1.4s 强制淡出启动层，绝不卡死
-      setTimeout(window.__hideLightfitSplash, 1400);
+      // 硬兜底：无论网络或脚本如何，最多 2.6s 强制淡出启动层，绝不卡死
+      setTimeout(window.__hideLightfitSplash, 2600);
     })();
   </script>
 </head>
@@ -187,6 +188,6 @@
   <!-- 轻提示 Toast -->
   <div id="toast" class="toast"></div>
 
-  <script type="module" src="./js/app.js?v=19"></script>
+  <script type="module" src="./js/app.js?v=20"></script>
 </body>
 </html>
