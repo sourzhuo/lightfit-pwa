@@ -1303,40 +1303,6 @@ function openRolePickerModal(closable = false) {
 }
 
 /* ==================== 二级菜单：总消耗明细 / 已摄入明细 / 智能补营养推荐（水平扇形叠放滑卡） ==================== */
-function pickDishPlateImg(name = '', mealType = '') {
-  const txt = `${mealType} ${name}`;
-  if (/三文鱼|刺|金枪/.test(txt)) return './assets/icons3d/bowl_salmon.png';
-  if (/番茄.*牛|豆腐锅|肥牛|冬瓜/.test(txt)) return './assets/icons3d/bowl_tomato_beef.png';
-  if (/牛肉面|汤面|面馆/.test(txt)) return './assets/icons3d/bowl_beef_noodle.png';
-  if (/麻辣烫|串|火锅|吊龙/.test(txt)) return './assets/icons3d/bowl_malatang.png';
-  if (/荞麦|冷面|拌面/.test(txt)) return './assets/icons3d/bowl_soba_chicken.png';
-  if (/虾|西兰花|海鲜|鱼柳/.test(txt)) return './assets/icons3d/bowl_shrimp_broc.png';
-  if (/酸奶|燕麦|蓝莓|希腊|坚果/.test(txt)) return './assets/icons3d/bowl_yogurt_oat.png';
-  if (/紫薯|玉米|红薯|土豆/.test(txt)) return './assets/icons3d/bowl_sweet_potato.png';
-  if (/牛油果|吐司|贝果|煎蛋/.test(txt)) return './assets/icons3d/bowl_avo_toast.png';
-  if (/三明治|赛百味|豆浆/.test(txt)) return './assets/icons3d/bowl_sandwich_soy.png';
-  if (/拿铁|美式|咖啡|蛋白棒|蛋白粉|香蕉|魔芋/.test(txt)) return './assets/icons3d/bowl_latte_snack.png';
-  if (/卤牛肉|杂粮饭|猪脚|牛肉|饭/.test(txt) && !/照烧|鸡腿/.test(txt)) return './assets/icons3d/bowl_beef_rice.png';
-  if (/照烧|鸡腿|白切鸡|烤鸡/.test(txt)) return './assets/icons3d/bowl_teriyaki.png';
-  if (/沙拉|轻食|黄瓜|木耳|蔬/.test(txt)) return './assets/icons3d/bowl_salad.png';
-  if (/鸡胸|藜麦|蛋白/.test(txt)) return './assets/icons3d/bowl_chicken.png';
-  if (/早|蛋|奶|包/.test(txt)) return './assets/icons3d/bowl_breakfast.png';
-  // 根据名称哈希在 16 款精美俯拍餐盘里稳定分配，不重复单调
-  const pool = [
-    './assets/icons3d/bowl_chicken.png', './assets/icons3d/bowl_salmon.png',
-    './assets/icons3d/bowl_beef_rice.png', './assets/icons3d/bowl_teriyaki.png',
-    './assets/icons3d/bowl_shrimp_broc.png', './assets/icons3d/bowl_soba_chicken.png',
-    './assets/icons3d/bowl_salad.png', './assets/icons3d/bowl_tomato_beef.png',
-    './assets/icons3d/bowl_yogurt_oat.png', './assets/icons3d/bowl_avo_toast.png',
-    './assets/icons3d/bowl_sandwich_soy.png', './assets/icons3d/bowl_sweet_potato.png',
-    './assets/icons3d/bowl_beef_noodle.png', './assets/icons3d/bowl_malatang.png',
-    './assets/icons3d/bowl_breakfast.png', './assets/icons3d/bowl_latte_snack.png'
-  ];
-  let h = 0;
-  for (let i = 0; i < txt.length; i++) h = (h * 31 + txt.charCodeAt(i)) >>> 0;
-  return pool[h % pool.length];
-}
-
 function pickBurn3DIcon(label = '') {
   if (/泳/.test(label)) return './assets/icons3d/swim.png';
   if (/推|拉|腿|胸|背|肩|力量|哑铃|深蹲|卧推/.test(label)) return './assets/icons3d/dumbbell.png';
@@ -1377,23 +1343,7 @@ function getSmartMacroRecs(macro, summary) {
     })
     .slice(0, 12);
 
-  const shuffled = dailySeedShuffle(topPool, macro);
-  // 尽量让前 8 张的餐盘图互不重复
-  const picked = [];
-  const usedImgs = new Set();
-  for (const item of shuffled) {
-    const img = pickDishPlateImg(item.name, item.mealType);
-    if (!usedImgs.has(img)) {
-      usedImgs.add(img);
-      picked.push(item);
-    }
-    if (picked.length >= 8) break;
-  }
-  for (const item of shuffled) {
-    if (picked.length >= 8) break;
-    if (!picked.includes(item)) picked.push(item);
-  }
-  return picked;
+  return dailySeedShuffle(topPool, macro).slice(0, 8);
 }
 
 function openBurnMenu(filter = 'all') {
@@ -2446,9 +2396,12 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').ca
   if (params.get('role') && ROLES[params.get('role')]) { setRole(params.get('role')); }
   if (params.get('tab') && TAB_ORDER.includes(params.get('tab'))) { ui.tab = params.get('tab'); }
   render();
+  if (window.__hideLightfitSplash) window.__hideLightfitSplash();
   if (!getRole()) openRolePickerModal(false);
   else {
-    fetchPartnerFromCloud().then(() => render()).catch(() => {});
+    fetchPartnerFromCloud().then(() => {
+      if (ui.tab === 'today' && !document.getElementById('modalHost').innerHTML) render();
+    }).catch(() => {});
     syncToCloud().catch(() => {});
   }
   setInterval(() => {

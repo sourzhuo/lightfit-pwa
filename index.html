@@ -8,16 +8,135 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="轻衡" />
   <meta name="theme-color" content="#DF6886" />
-  <link rel="manifest" href="./manifest.json?v=16" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=16" />
-  <link rel="icon" type="image/png" href="./assets/icon-192.png?v=16" />
-  <link rel="stylesheet" href="./styles/app.css?v=18" />
+  <link rel="manifest" href="./manifest.json?v=19" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png?v=19" />
+  <link rel="apple-touch-startup-image" href="./assets/splash-berry.png" />
+  <link rel="icon" type="image/png" href="./assets/icon-192.png?v=19" />
+
+  <!-- 并发预加载核心 ES 模块，消除串行瀑布流 -->
+  <link rel="modulepreload" href="./js/app.js?v=19" />
+  <link rel="modulepreload" href="./js/store.js" />
+  <link rel="modulepreload" href="./js/data.js" />
+  <link rel="modulepreload" href="./js/ai.js" />
+  <link rel="modulepreload" href="./js/config.js" />
+  <link rel="modulepreload" href="./js/avatars.js" />
+  <link rel="modulepreload" href="./js/illustrations.js" />
+
+  <!-- 预加载首页 3D 图标与头像 -->
+  <link rel="preload" as="image" href="./assets/icons3d/protein.png" />
+  <link rel="preload" as="image" href="./assets/icons3d/carb.png" />
+  <link rel="preload" as="image" href="./assets/icons3d/fat.png" />
+  <link rel="preload" as="image" href="./assets/icons3d/dumbbell.png" />
+  <link rel="preload" as="image" href="./assets/avatars/boy3d.png" />
+  <link rel="preload" as="image" href="./assets/avatars/girl3d.png" />
+
+  <link rel="stylesheet" href="./styles/app.css?v=19" />
+
+  <!-- 方案 C：零等待内联启动动画（GPU 仅合成 transform/opacity，绝不卡死） -->
+  <style>
+    html, body { background: #FCF8F1; }
+    #lfSplash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: var(--lf-splash-bg, linear-gradient(160deg, #E46E8C 0%, #DF6483 55%, #D85B7B 100%));
+      transition: opacity 0.34s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: opacity, transform;
+    }
+    #lfSplash.lf-skip { display: none !important; }
+    #lfSplash.lf-exit {
+      opacity: 0;
+      transform: scale(1.06);
+      pointer-events: none;
+    }
+    .lf-splash-svg {
+      width: 96px;
+      height: 96px;
+      animation: lfRingsPop 0.48s cubic-bezier(0.22, 1.24, 0.36, 1) both;
+    }
+    .lf-splash-title {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      color: #FCF8F1;
+      animation: lfWordRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+    }
+    @keyframes lfRingsPop {
+      0% { opacity: 0; transform: scale(0.68) rotate(-14deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    }
+    @keyframes lfWordRise {
+      0% { opacity: 0; transform: translateY(10px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+  <script>
+    (function () {
+      var t0 = Date.now();
+      var skip = false;
+      try {
+        // 同一次会话内刷新跳过启动动画，仅桌面冷启动展示一次
+        if (sessionStorage.getItem('LF_SPLASH_SHOWN') === '1') skip = true;
+        else sessionStorage.setItem('LF_SPLASH_SHOWN', '1');
+        var role = localStorage.getItem('LIGHTFIT_PWA_ROLE_V1') || 'husband';
+        var raw = localStorage.getItem('LIGHTFIT_PWA_STATE_V1_' + role);
+        if (raw) {
+          var st = JSON.parse(raw);
+          var bgs = [
+            'linear-gradient(160deg,#E46E8C 0%,#DF6483 55%,#D85B7B 100%)',
+            'linear-gradient(160deg,#56A38C 0%,#48927C 58%,#3D8470 100%)',
+            'linear-gradient(160deg,#F5A36C 0%,#EE8C5B 58%,#E67B4C 100%)',
+            'linear-gradient(160deg,#8C91FA 0%,#7A7FF2 58%,#6B70EA 100%)'
+          ];
+          var idx = (typeof st.bgIndex === 'number' && st.bgIndex >= 0 && st.bgIndex < bgs.length) ? st.bgIndex : 0;
+          document.documentElement.style.setProperty('--lf-splash-bg', bgs[idx]);
+        }
+      } catch (e) {}
+
+      var hidden = false;
+      window.__lfSkipSplash = skip;
+      window.__hideLightfitSplash = function () {
+        if (hidden) return;
+        hidden = true;
+        var el = document.getElementById('lfSplash');
+        if (!el) return;
+        if (skip) { el.remove(); return; }
+        var wait = Math.max(0, 380 - (Date.now() - t0));
+        setTimeout(function () {
+          el.classList.add('lf-exit');
+          setTimeout(function () { el.remove(); }, 380);
+        }, wait);
+      };
+      // 硬兜底：无论网络或脚本如何，最多 1.4s 强制淡出启动层，绝不卡死
+      setTimeout(window.__hideLightfitSplash, 1400);
+    })();
+  </script>
 </head>
 <body data-theme="berry">
+  <!-- 瞬时内联启动层（方案 C：双环互锁） -->
+  <div id="lfSplash" aria-hidden="true">
+    <svg class="lf-splash-svg" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <clipPath id="lfTopLock"><rect x="52" y="18" width="58" height="38"/></clipPath>
+      </defs>
+      <circle cx="72" cy="56" r="24" fill="none" stroke="#F6AE77" stroke-width="11"/>
+      <circle cx="48" cy="64" r="24" fill="none" stroke="#FCF8F1" stroke-width="11"/>
+      <circle cx="72" cy="56" r="24" fill="none" stroke="#F6AE77" stroke-width="11" clip-path="url(#lfTopLock)"/>
+    </svg>
+    <div class="lf-splash-title">轻衡</div>
+  </div>
+  <script>if (window.__lfSkipSplash) document.getElementById('lfSplash')?.classList.add('lf-skip');</script>
+
   <!-- 主视图 -->
   <main id="appRoot" class="app-root"></main>
 
-  <!-- 暗黑悬浮胶囊底栏：正中电光青柠 ＋ 按钮 + 跟手液态高光滑块 -->
+  <!-- 底部柔白多巴胺撞色悬浮栏 -->
   <div id="tabBar" class="dock-wrap" aria-label="主导航">
     <nav id="tabTrack" class="tab-pill-track">
       <div id="tabGlassSlider" class="tab-glass-slider" aria-hidden="true"></div>
@@ -68,6 +187,6 @@
   <!-- 轻提示 Toast -->
   <div id="toast" class="toast"></div>
 
-  <script type="module" src="./js/app.js?v=18"></script>
+  <script type="module" src="./js/app.js?v=19"></script>
 </body>
 </html>
