@@ -159,13 +159,56 @@ export function extractFoodCutout(dataUrl, size = 260) {
   });
 }
 
+function toNonNegInt(val, fallback = 0) {
+  if (val === null || val === undefined || val === '') return fallback;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.round(n));
+}
+
+function sanitizeFoodNutrition(parsed, fallbackName = '日常餐食') {
+  const name = String(parsed?.name || fallbackName).trim().slice(0, 24);
+  let cal = toNonNegInt(parsed?.cal, 0);
+  let p = toNonNegInt(parsed?.p, 0);
+  let c = toNonNegInt(parsed?.c, 0);
+  let f = toNonNegInt(parsed?.f, 0);
+
+  // 针对纯饮品（美式/黑咖啡/无糖茶/零度等）做物理常识兜底
+  const isZeroDrink = /美式|黑咖啡|冰美|冷萃|手冲|无糖茶|乌龙茶|绿茶|红茶|普洱|零度|无糖可乐|气泡水|苏打水|白开水|矿泉水/.test(name)
+    && !/拿铁|摩卡|卡布奇诺|玛奇朵|奶盖|生椰|厚乳|糖|蜜|蛋糕|面包|三明治|饭|面|肉/.test(name);
+  if (isZeroDrink) {
+    cal = Math.min(cal, 20);
+    p = 0;
+    c = Math.min(c, 4);
+    f = 0;
+  }
+
+  // 能量守恒合理性校验：若总热量与 4p+4c+9f 严重冲突且热量很小，按热量等比缩放防止离谱值
+  const macroCal = p * 4 + c * 4 + f * 9;
+  if (cal <= 5) {
+    if (macroCal > 24) { p = 0; c = 0; f = 0; }
+  } else if (macroCal > cal * 1.65 + 30) {
+    const ratio = cal / macroCal;
+    p = Math.max(0, Math.round(p * ratio));
+    c = Math.max(0, Math.round(c * ratio));
+    f = Math.max(0, Math.round(f * ratio));
+  }
+
+  return { name, cal, p, c, f };
+}
+
 export async function recognizeFoodPhoto(dataUrl) {
   const apiKey = await getDeepSeekKey();
   if (!apiKey) {
     return { ok: false, reason: '未配置 AI 密钥，请先在「我的」中填入或同步' };
   }
 
-  const prompt = '你是专业中国饮食营养师。请识别这张餐食照片里的食物并估算总热量和三大营养素，严格只输出一个JSON对象：{"name":"简洁菜名(12字以内)","cal":数字,"p":蛋白质克数,"c":碳水克数,"f":脂肪克数}';
+  const prompt = `你是严谨的中国饮食营养师。请识别这张餐食照片里的食物并按常见一份估算总热量和三大营养素。
+注意：
+1. 若是纯美式/黑咖啡/无糖茶/气泡水等几乎无蛋白无脂肪饮品，p 和 f 必须写 0，cal 通常为 0~15。
+2. 必须满足能量基本守恒：4*p + 4*c + 9*f ≈ cal。
+3. 没有的营养素必须如实写 0，不要编造。
+严格只输出一个JSON对象：{"name":"简洁菜名(12字以内)","cal":非负整数,"p":蛋白质克数(非负整数),"c":碳水克数(非负整数),"f":脂肪克数(非负整数)}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 55000);
 
@@ -197,15 +240,8 @@ export async function recognizeFoodPhoto(dataUrl) {
     const json = await res.json();
     const content = json?.choices?.[0]?.message?.content || '';
     const parsed = extractJson(content);
-    if (parsed && parsed.name && Number(parsed.cal) > 0) {
-      return {
-        ok: true,
-        name: String(parsed.name).slice(0, 24),
-        cal: Math.round(Number(parsed.cal)),
-        p: Math.round(Number(parsed.p) || 20),
-        c: Math.round(Number(parsed.c) || 45),
-        f: Math.round(Number(parsed.f) || 14)
-      };
+    if (parsed && parsed.name && parsed.cal !== undefined && parsed.cal !== null && Number.isFinite(Number(parsed.cal))) {
+      return { ok: true, ...sanitizeFoodNutrition(parsed, '拍照餐食') };
     }
     return { ok: false, reason: '未能识别菜品，请手动微调' };
   } catch (e) {
@@ -215,8 +251,16 @@ export async function recognizeFoodPhoto(dataUrl) {
 }
 
 export async function estimateFoodText(query) {
+  const cleanQ = String(query || '').trim();
   const apiKey = await getDeepSeekKey();
-  if (!apiKey) return fallbackFoodEstimate(query);
+  if (!apiKey) return fallbackFoodEstimate(cleanQ);
+
+  const prompt = `你是严谨的中国饮食营养师。请估算这份食物「${cleanQ}」的热量与三大营养素。
+注意：
+1. 若是美式咖啡/黑咖啡/无糖茶/零度可乐/苏打水等，cal 为 0~15，p=0，f=0。
+2. 没有的营养素必须如实写 0，绝不可填默认正数。
+3. 必须满足能量基本守恒：4*p + 4*c + 9*f ≈ cal。
+严格只输出JSON：{"name":"${cleanQ}","cal":非负整数,"p":非负整数,"c":非负整数,"f":非负整数}`;
 
   try {
     const res = await fetch(DEEPSEEK_URL, {
@@ -229,40 +273,36 @@ export async function estimateFoodText(query) {
         model: DEEPSEEK_MODEL,
         max_tokens: 800,
         response_format: { type: 'json_object' },
-        messages: [
-          {
-            role: 'user',
-            content: `估算这份中国常见餐食「${query}」的热量与三大营养素，只输出JSON：{"name":"${query}","cal":数字,"p":数字,"c":数字,"f":数字}`
-          }
-        ]
+        messages: [{ role: 'user', content: prompt }]
       })
     });
     if (res.ok) {
       const json = await res.json();
       const parsed = extractJson(json?.choices?.[0]?.message?.content || '');
-      if (parsed && Number(parsed.cal) > 0) {
-        return {
-          ok: true,
-          name: parsed.name || query,
-          cal: Math.round(Number(parsed.cal)),
-          p: Math.round(Number(parsed.p) || 20),
-          c: Math.round(Number(parsed.c) || 50),
-          f: Math.round(Number(parsed.f) || 14)
-        };
+      if (parsed && parsed.cal !== undefined && parsed.cal !== null && Number.isFinite(Number(parsed.cal))) {
+        return { ok: true, ...sanitizeFoodNutrition({ ...parsed, name: parsed.name || cleanQ }, cleanQ) };
       }
     }
   } catch (e) {}
-  return fallbackFoodEstimate(query);
+  return fallbackFoodEstimate(cleanQ);
 }
 
 function fallbackFoodEstimate(text) {
   const t = String(text || '');
   const rules = [
+    ['冰美式', 10, 0, 2, 0], ['美式', 10, 0, 2, 0], ['黑咖啡', 10, 0, 2, 0],
+    ['冷萃', 10, 0, 2, 0], ['手冲', 8, 0, 1, 0],
+    ['零度', 0, 0, 0, 0], ['无糖可乐', 0, 0, 0, 0], ['无糖茶', 0, 0, 0, 0],
+    ['乌龙茶', 0, 0, 0, 0], ['绿茶', 0, 0, 0, 0], ['气泡水', 0, 0, 0, 0],
     ['牛肉面', 580, 28, 76, 16], ['麻辣烫', 540, 32, 52, 20], ['鸡胸', 165, 31, 2, 3],
-    ['米饭', 230, 4, 52, 1], ['拿铁', 130, 7, 11, 6], ['美式', 15, 0, 2, 0],
-    ['奶茶', 380, 5, 58, 14], ['鸡蛋', 78, 7, 1, 5], ['汉堡', 520, 26, 46, 24],
-    ['火锅', 680, 42, 36, 38], ['沙拉', 280, 20, 22, 12], ['包子', 220, 8, 34, 6],
-    ['酸奶', 120, 8, 14, 3], ['香蕉', 105, 1, 27, 0], ['煎饼', 460, 16, 62, 16]
+    ['米饭', 230, 4, 52, 1], ['拿铁', 130, 7, 11, 6], ['生椰', 220, 4, 24, 12],
+    ['豆浆', 75, 7, 5, 3], ['纯牛奶', 160, 8, 12, 9], ['蛋白粉', 120, 24, 3, 1],
+    ['奶茶', 380, 5, 58, 14], ['鸡蛋', 78, 7, 1, 5], ['水煮蛋', 78, 7, 1, 5],
+    ['茶叶蛋', 80, 7, 1, 5], ['汉堡', 520, 26, 46, 24], ['火锅', 680, 42, 36, 38],
+    ['沙拉', 280, 20, 22, 12], ['包子', 220, 8, 34, 6], ['酸奶', 120, 8, 14, 3],
+    ['香蕉', 105, 1, 27, 0], ['苹果', 85, 0, 22, 0], ['黄瓜', 30, 1, 6, 0],
+    ['番茄', 35, 1, 7, 0], ['玉米', 140, 4, 30, 1], ['红薯', 150, 2, 35, 0],
+    ['紫薯', 145, 3, 33, 0], ['煎饼', 460, 16, 62, 16]
   ];
   for (const [kw, cal, p, c, f] of rules) {
     if (t.includes(kw)) return { ok: true, name: t, cal, p, c, f };

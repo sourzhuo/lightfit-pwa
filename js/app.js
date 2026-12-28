@@ -840,17 +840,18 @@ function getFrequentQuickList() {
 function renderMiniMacroRing(val, goal, color, trackColor, label) {
   const r = 22;
   const circ = 2 * Math.PI * r;
-  const pct = Math.max(0.06, Math.min(1, (Number(val) || 0) / Math.max(1, goal)));
+  const num = Math.max(0, Number(val) || 0);
+  const pct = num === 0 ? 0 : Math.max(0.05, Math.min(1, num / Math.max(1, goal)));
   const offset = circ * (1 - pct);
   return `
     <div class="ql-mr-pill">
       <div class="ql-mr-svgbox">
         <svg viewBox="0 0 54 54">
           <circle cx="27" cy="27" r="${r}" fill="none" stroke="${trackColor}" stroke-width="5.5" />
-          <circle class="${ui.justLanded ? 'ql-mr-anim' : ''}" cx="27" cy="27" r="${r}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round"
-            stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
+          ${num > 0 ? `<circle class="${ui.justLanded ? 'ql-mr-anim' : ''}" cx="27" cy="27" r="${r}" fill="none" stroke="${color}" stroke-width="5.5" stroke-linecap="round"
+            stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />` : ''}
         </svg>
-        <div class="ql-mr-num">${Math.round(Number(val) || 0)}g</div>
+        <div class="ql-mr-num">${Math.round(num)}g</div>
       </div>
       <div class="ql-mr-lbl">${label}</div>
     </div>
@@ -2054,8 +2055,10 @@ document.addEventListener('click', async (e) => {
 
   if (act === 'setOil' && ui.draftFood) {
     ui.draftFood.name = document.getElementById('draftName')?.value || ui.draftFood.name;
-    const shownCal = Number(document.getElementById('draftCal')?.value);
-    if (shownCal > 0) ui.draftFood.cal = shownCal - (ui.draftFood.oilOffset || 0);
+    const rawCal = document.getElementById('draftCal')?.value;
+    if (rawCal !== '' && rawCal !== undefined && Number.isFinite(Number(rawCal))) {
+      ui.draftFood.cal = Math.max(0, Number(rawCal) - (ui.draftFood.oilOffset || 0));
+    }
     ui.draftFood.oilOffset = Number(target.dataset.off) || 0;
     ui.justLanded = false;
     return renderQuickLogModal();
@@ -2063,20 +2066,23 @@ document.addEventListener('click', async (e) => {
 
   if (act === 'confirmDraftFood' && ui.draftFood) {
     const name = document.getElementById('draftName')?.value?.trim() || ui.draftFood.name;
-    const shownCal = Number(document.getElementById('draftCal')?.value) || 0;
-    const finalCal = Math.max(0, shownCal);
+    const rawCal = document.getElementById('draftCal')?.value;
+    const finalCal = (rawCal !== '' && rawCal !== undefined && Number.isFinite(Number(rawCal)))
+      ? Math.max(0, Math.round(Number(rawCal)))
+      : Math.max(0, (Number(ui.draftFood.cal) || 0) + (ui.draftFood.oilOffset || 0));
     const slot = document.getElementById('qlStickerSlot');
     if (slot) {
       const r = slot.getBoundingClientRect();
       spawnBurst(r.left + r.width / 2, r.top + r.height / 2, ['✨', '🍽️', '💛', '🎉']);
     }
+    const safeMacro = (v) => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) ? Math.max(0, Math.round(Number(v))) : 0;
     addFoodLog({
       mealType: getDefaultMealType(),
       name,
       cal: finalCal,
-      p: ui.draftFood.p || 20,
-      c: ui.draftFood.c || Math.round((finalCal * 0.45) / 4),
-      f: ui.draftFood.f || Math.round((finalCal * 0.25) / 9),
+      p: safeMacro(ui.draftFood.p),
+      c: safeMacro(ui.draftFood.c),
+      f: safeMacro(ui.draftFood.f),
       thumb: ui.draftFood.cutoutUrl || ui.draftFood.thumb || ''
     });
     showToast(`已记入 · ${name} (${finalCal} kcal)`);
@@ -2086,13 +2092,14 @@ document.addEventListener('click', async (e) => {
   if (act === 'addQuickFreq') {
     const item = getFrequentQuickList()[Number(target.dataset.idx)];
     if (item) {
+      const safeMacro = (v) => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) ? Math.max(0, Math.round(Number(v))) : 0;
       addFoodLog({
         mealType: getDefaultMealType(),
         name: item.name,
-        cal: item.cal,
-        p: item.p || 10,
-        c: item.c || 15,
-        f: item.f || 5,
+        cal: safeMacro(item.cal),
+        p: safeMacro(item.p),
+        c: safeMacro(item.c),
+        f: safeMacro(item.f),
         thumb: item.thumb || ''
       });
       const r = target.getBoundingClientRect();
