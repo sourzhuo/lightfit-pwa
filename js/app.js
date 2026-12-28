@@ -626,9 +626,10 @@ function openAvatarNameModal() {
   const curId = p.avatarId || (roleId === 'wife' ? 'f1' : 'm1');
   document.getElementById('tabBar').classList.add('hidden');
   document.getElementById('appRoot').classList.add('sheet-open');
+  const existingOpen = Boolean(document.getElementById('activeSheet')?.classList.contains('is-open'));
   document.getElementById('modalHost').innerHTML = `
-    <div class="sheet-mask" data-action="closeModal">
-      <div class="sheet" id="activeSheet" data-stop="1">
+    <div class="sheet-mask ${existingOpen ? 'is-open' : ''}" data-action="closeModal">
+      <div class="sheet ${existingOpen ? 'is-open' : ''}" id="activeSheet" data-stop="1">
         <div class="sheet-handle"></div>
         <div class="sheet-head">
           <span class="sheet-title">头像与昵称</span>
@@ -660,7 +661,7 @@ function openAvatarNameModal() {
       </div>
     </div>
   `;
-  bindSheetDragDismiss();
+  bindSheetDragDismiss(true);
 }
 
 /* ==================== 弹层 A：今日饮食账本 + 32 套参考大抽屉 ==================== */
@@ -675,9 +676,10 @@ function renderDietStudioModal() {
   const summary = getTodaySummary();
   const recList = RECOMMENDED_MEALS[ui.recTab] || [];
 
+  const existingOpen = Boolean(document.getElementById('activeSheet')?.classList.contains('is-open'));
   document.getElementById('modalHost').innerHTML = `
-    <div class="sheet-mask" data-action="closeModal">
-      <div class="sheet" id="activeSheet" data-stop="1">
+    <div class="sheet-mask ${existingOpen ? 'is-open' : ''}" data-action="closeModal">
+      <div class="sheet ${existingOpen ? 'is-open' : ''}" id="activeSheet" data-stop="1">
         <div class="sheet-handle"></div>
         <div class="sheet-head">
           <span class="sheet-title">今日饮食 · ${summary.eatenCal} kcal</span>
@@ -755,9 +757,10 @@ function openBodySheet() {
   const p = s.profile;
   document.getElementById('tabBar').classList.add('hidden');
   document.getElementById('appRoot').classList.add('sheet-open');
+  const existingOpen = Boolean(document.getElementById('activeSheet')?.classList.contains('is-open'));
   document.getElementById('modalHost').innerHTML = `
-    <div class="sheet-mask" data-action="closeModal">
-      <div class="sheet" id="activeSheet" data-stop="1">
+    <div class="sheet-mask ${existingOpen ? 'is-open' : ''}" data-action="closeModal">
+      <div class="sheet ${existingOpen ? 'is-open' : ''}" id="activeSheet" data-stop="1">
         <div class="sheet-handle"></div>
         <div class="sheet-head">
           <span class="sheet-title">身体数据与目标</span>
@@ -804,7 +807,7 @@ function openQuickLogModal(tab = 'diet') {
   ui.justLanded = false;
   document.getElementById('tabBar').classList.add('hidden');
   document.getElementById('appRoot').classList.add('sheet-open');
-  renderQuickLogModal();
+  mountQuickLogShell();
 }
 
 function getFrequentQuickList() {
@@ -854,165 +857,221 @@ function renderMiniMacroRing(val, goal, color, trackColor, label) {
   `;
 }
 
-function renderQuickLogModal() {
-  const s = getState();
+function buildQuickDietInner() {
   const d = ui.draftFood;
   const finalCal = d ? Math.max(0, (Number(d.cal) || 0) + (d.oilOffset || 0)) : 0;
+  const freqList = getFrequentQuickList();
+  const badgePalettes = [
+    ['#FDF0F3', '#DF6483'],
+    ['#EDF7F2', '#4F917D'],
+    ['#FEF6E4', '#D9931B'],
+    ['#F0F1FF', '#6D72E8'],
+    ['#FFF2E8', '#E07A3D'],
+    ['#EAF7F8', '#3B96A3']
+  ];
 
+  return `
+    ${ui.photoScanning ? `
+      <div class="ql-scan-stage" id="qlScanStage">
+        <div class="ql-scan-ring"></div>
+        <div class="ql-scan-frame">
+          <img id="qlScanImg" src="${ui.scanThumb}" alt="识别中" />
+          <div class="ql-scan-beam"></div>
+        </div>
+        <div class="ql-scan-status">✨ AI 正在分析蛋白 / 碳水 / 脂肪并抠图...</div>
+      </div>
+    ` : `
+      <label class="ql-hero-capture">
+        <div class="ql-cam-orb">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+            <circle cx="12" cy="13" r="4"/>
+          </svg>
+        </div>
+        <div class="ql-cam-copy">
+          <div class="ql-cam-title">拍照识别餐食</div>
+          <div class="ql-cam-sub">自动分析蛋白 / 碳水 / 脂肪并抠图</div>
+        </div>
+        <span class="ql-cam-arrow">›</span>
+        <input type="file" accept="image/*" id="foodPhotoInput" style="display:none" />
+      </label>
+    `}
+
+    <div class="ql-manual-bar">
+      <input id="foodTextInput" placeholder="手动输入吃了什么，如牛肉面、煎蛋..." />
+      <button class="ql-send-btn" data-action="estimateFoodText" aria-label="估算">↑</button>
+    </div>
+
+    ${!d ? `
+      <div class="ql-freq-head">
+        <span class="ql-freq-title">常记推荐</span>
+        <span style="font-size:11px;font-weight:700;color:var(--ink-3);">轻点直接记入</span>
+      </div>
+      <div class="ql-freq-grid">
+        ${freqList.map((f, idx) => {
+          const hasRealPhoto = f.thumb && f.thumb.startsWith('data:image');
+          const [bg, fg] = badgePalettes[idx % badgePalettes.length];
+          const ch = (f.name || '餐').slice(0, 1);
+          return `
+            <button class="ql-freq-card" data-action="addQuickFreq" data-idx="${idx}">
+              ${hasRealPhoto
+                ? `<img class="ql-freq-plate" src="${f.thumb}" alt="${esc(f.name)}" />`
+                : `<span class="ql-freq-badge" style="background:${bg};color:${fg};">${esc(ch)}</span>`}
+              <div class="ql-freq-info">
+                <div class="ql-freq-name">${esc(f.name)}</div>
+                <div class="ql-freq-meta"><span class="ql-freq-cal">${f.cal} kcal</span> · 蛋${f.p || 0}g</div>
+              </div>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    ` : `
+      <div class="ql-result-dock" id="qlResultDock">
+        <div class="ql-res-top">
+          ${d.cutoutUrl || d.thumb ? `
+            <div class="ql-sticker-slot" id="qlStickerSlot">
+              <img class="ql-sticker-img ${d.cutoutMode === 'alpha' ? '' : 'is-plate'}" src="${d.cutoutUrl || d.thumb}" alt="${esc(d.name)}" />
+            </div>
+          ` : `
+            <div class="ql-sticker-slot" id="qlStickerSlot" style="width:68px;height:68px;background:linear-gradient(145deg,#FDF0F3,#FDE2E8);font-size:24px;font-weight:900;color:#DF6282;">
+              ${esc((d.name || '餐').slice(0, 1))}
+            </div>
+          `}
+          <div class="ql-res-meta">
+            <span class="ql-res-badge">${esc(d.statusMsg || '已智能识别')}</span>
+            <input class="ql-res-name-inp" id="draftName" value="${esc(d.name)}" />
+            <div class="ql-res-kcal-row">
+              <input class="ql-res-kcal-inp" type="number" id="draftCal" value="${finalCal}" />
+              <span class="ql-res-kcal-unit">kcal</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ql-macro-rings-3">
+          ${renderMiniMacroRing(d.p, 60, '#4F917D', 'rgba(79,145,125,0.16)', '蛋白质')}
+          ${renderMiniMacroRing(d.c, 90, '#F0AE3C', 'rgba(240,174,60,0.18)', '碳水')}
+          ${renderMiniMacroRing(d.f, 35, '#DF6886', 'rgba(223,104,134,0.16)', '脂肪')}
+        </div>
+
+        <div class="ql-oil-row">
+          <button class="ql-oil-chip ${d.oilOffset === -60 ? 'active' : ''}" data-action="setOil" data-off="-60">清淡少油<small>-60 kcal</small></button>
+          <button class="ql-oil-chip ${d.oilOffset === 0 ? 'active' : ''}" data-action="setOil" data-off="0">正常烹饪<small>基准</small></button>
+          <button class="ql-oil-chip ${d.oilOffset === 110 ? 'active' : ''}" data-action="setOil" data-off="110">偏油外卖<small>+110 kcal</small></button>
+        </div>
+
+        <div style="display:flex;gap:8px;">
+          <button class="fan-btn-ghost" data-action="clearDraftFood" style="padding:12px 16px;">重记</button>
+          <button class="ql-confirm-btn" data-action="confirmDraftFood" style="flex:1;">记入这一餐 · ${finalCal} kcal</button>
+        </div>
+      </div>
+    `}
+  `;
+}
+
+function buildQuickSportInner() {
+  const s = getState();
   const isSwimDist = ui.sportPreset === 'swim' && ui.swimMode === 'distance';
   const minVal = isSwimDist ? 200 : 10;
   const maxVal = isSwimDist ? 3000 : 120;
   const stepVal = isSwimDist ? 100 : 5;
   const curKcal = ui.draftSport ? ui.draftSport.cal : calcCurrentSportKcal(s);
-  const freqList = getFrequentQuickList();
 
+  return `
+    <div class="sport-grid-5">
+      ${SPORT_PRESETS.map((sp) => `
+        <button class="sp-tile ${ui.sportPreset === sp.id ? 'active' : ''}" data-action="pickSportPreset" data-id="${sp.id}">
+          ${sp.icon}
+          <span>${sp.name}</span>
+        </button>
+      `).join('')}
+    </div>
+
+    ${ui.sportPreset === 'custom' ? `
+      <input class="input" id="customSportName" value="${esc(ui.customSportName)}" placeholder="输入运动，如跳绳、爬坡快走、HIIT" style="margin-bottom:12px;" />
+    ` : ''}
+
+    ${ui.sportPreset === 'swim' ? `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+        <div style="display:flex;gap:5px;overflow-x:auto;">
+          ${SWIM_STROKES.map((st) => `
+            <button class="rec-tab ${ui.swimStroke === st.id ? 'active' : ''}" style="padding:6px 10px;white-space:nowrap;" data-action="swimStroke" data-id="${st.id}">${st.name.slice(0, 2)}</button>
+          `).join('')}
+        </div>
+        <div style="display:flex;gap:4px;flex-shrink:0;">
+          <button class="rec-tab ${ui.swimMode === 'time' ? 'active' : ''}" style="padding:6px 10px;" data-action="swimMode" data-mode="time">分</button>
+          <button class="rec-tab ${ui.swimMode === 'distance' ? 'active' : ''}" style="padding:6px 10px;" data-action="swimMode" data-mode="distance">米</button>
+        </div>
+      </div>
+    ` : ''}
+
+    <div class="dial-card ${ui.sportPreset === 'swim' ? 'swim-theme' : ''}">
+      <div class="dial-num-row">
+        <span id="dialBigVal" class="dial-big">${ui.sportVal}</span>
+        <span class="dial-unit">${isSwimDist ? '米' : '分钟'}</span>
+      </div>
+      <div id="dialKcalBadge" class="dial-kcal-badge">约消耗 +${curKcal} kcal${ui.draftSport ? ` · ${esc(ui.draftSport.tip)}` : ''}</div>
+      <input id="sportRangeSlider" class="tactile-range" type="range" min="${minVal}" max="${maxVal}" step="${stepVal}" value="${ui.sportVal}" />
+      <div class="ruler-ticks">
+        <span>${minVal}</span><span>${Math.round((minVal + maxVal) / 2)}</span><span>${maxVal}</span>
+      </div>
+      <div class="action-pair">
+        <button class="btn btn-soft" data-action="aiEstimateCurrentSport">✨ AI精算</button>
+        <button id="btnConfirmSport" class="btn btn-primary" data-action="confirmCurrentSport">记入 +${curKcal} kcal</button>
+      </div>
+    </div>
+  `;
+}
+
+function mountQuickLogShell() {
+  const isSport = ui.quickLogTab === 'exercise';
   document.getElementById('modalHost').innerHTML = `
     <div class="sheet-mask" id="sheetMask" data-action="closeModal">
       <div class="sheet" id="activeSheet" data-stop="1">
         <div class="sheet-handle"></div>
         <div class="sheet-head">
-          <span class="sheet-title">${ui.quickLogTab === 'diet' ? '记饮食' : '记运动'}</span>
+          <span class="sheet-title" id="qlSheetTitle">${isSport ? '记运动' : '记饮食'}</span>
           <button class="close-btn" data-action="closeModal">×</button>
         </div>
 
-        <div class="seg-wide">
-          <div class="seg-wide-slider ${ui.quickLogTab === 'exercise' ? 'is-sport' : ''}" style="transform:translateX(${ui.quickLogTab === 'exercise' ? '100%' : '0%'})"></div>
-          <button class="${ui.quickLogTab === 'diet' ? 'active' : ''}" data-action="qlTab" data-tab="diet">记饮食</button>
-          <button class="${ui.quickLogTab === 'exercise' ? 'active' : ''}" data-action="qlTab" data-tab="exercise">记运动</button>
+        <div class="seg-wide" id="qlSegWide">
+          <div class="seg-wide-slider ${isSport ? 'is-sport' : ''}" id="qlSegSlider"></div>
+          <button class="${!isSport ? 'active' : ''}" data-ql-btn="diet" data-action="qlTab" data-tab="diet">记饮食</button>
+          <button class="${isSport ? 'active' : ''}" data-ql-btn="exercise" data-action="qlTab" data-tab="exercise">记运动</button>
         </div>
 
-        ${ui.quickLogTab === 'diet' ? `
-          ${ui.photoScanning ? `
-            <div class="ql-scan-stage" id="qlScanStage">
-              <div class="ql-scan-ring"></div>
-              <div class="ql-scan-frame">
-                <img id="qlScanImg" src="${ui.scanThumb}" alt="识别中" />
-                <div class="ql-scan-beam"></div>
-              </div>
-              <div class="ql-scan-status">✨ AI 正在分析蛋白 / 碳水 / 脂肪并抠图...</div>
-            </div>
-          ` : `
-            <label class="ql-hero-capture">
-              <div class="ql-cam-orb">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
-                  <circle cx="12" cy="13" r="4"/>
-                </svg>
-              </div>
-              <div class="ql-cam-copy">
-                <div class="ql-cam-title">拍照识别餐食</div>
-                <div class="ql-cam-sub">自动分析蛋白 / 碳水 / 脂肪并抠图</div>
-              </div>
-              <span class="ql-cam-arrow">›</span>
-              <input type="file" accept="image/*" id="foodPhotoInput" style="display:none" />
-            </label>
-          `}
-
-          <div class="ql-manual-bar">
-            <input id="foodTextInput" placeholder="手动输入吃了什么，如牛肉面、煎蛋..." />
-            <button class="ql-send-btn" data-action="estimateFoodText" aria-label="估算">↑</button>
+        <div class="ql-pane-viewport">
+          <div class="ql-pane-track ${isSport ? 'show-sport' : ''}" id="qlPaneTrack">
+            <div class="ql-pane" id="qlDietPane">${buildQuickDietInner()}</div>
+            <div class="ql-pane" id="qlSportPane">${buildQuickSportInner()}</div>
           </div>
-
-          ${!d ? `
-            <div class="ql-freq-head">
-              <span class="ql-freq-title">常记推荐</span>
-              <span style="font-size:11px;font-weight:700;color:var(--ink-3);">轻点直接记入</span>
-            </div>
-            <div class="ql-freq-grid">
-              ${freqList.map((f, idx) => {
-                const img = f.thumb || pickDishPlateImg(f.name, '');
-                return `
-                  <button class="ql-freq-card" data-action="addQuickFreq" data-idx="${idx}">
-                    <img class="ql-freq-plate" src="${img}" alt="${esc(f.name)}" />
-                    <span class="ql-freq-name">${esc(f.name)}</span>
-                    <span class="ql-freq-cal">${f.cal} kcal</span>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          ` : `
-            <!-- 底部抠图落地结果卡：左侧抠图餐盘贴纸 + 右侧菜名/热量 + 蛋白/碳水/脂肪三环 -->
-            <div class="ql-result-dock" id="qlResultDock">
-              <div class="ql-res-top">
-                <div class="ql-sticker-slot" id="qlStickerSlot">
-                  <img class="ql-sticker-img ${d.cutoutMode === 'alpha' ? '' : 'is-plate'}" src="${d.cutoutUrl || d.thumb || pickDishPlateImg(d.name, '')}" alt="${esc(d.name)}" />
-                </div>
-                <div class="ql-res-meta">
-                  <span class="ql-res-badge">${esc(d.statusMsg || '已智能识别')}</span>
-                  <input class="ql-res-name-inp" id="draftName" value="${esc(d.name)}" />
-                  <div class="ql-res-kcal-row">
-                    <input class="ql-res-kcal-inp" type="number" id="draftCal" value="${finalCal}" />
-                    <span class="ql-res-kcal-unit">kcal</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="ql-macro-rings-3">
-                ${renderMiniMacroRing(d.p, 60, '#4F917D', 'rgba(79,145,125,0.16)', '蛋白质')}
-                ${renderMiniMacroRing(d.c, 90, '#F0AE3C', 'rgba(240,174,60,0.18)', '碳水')}
-                ${renderMiniMacroRing(d.f, 35, '#DF6886', 'rgba(223,104,134,0.16)', '脂肪')}
-              </div>
-
-              <div class="ql-oil-row">
-                <button class="ql-oil-chip ${d.oilOffset === -60 ? 'active' : ''}" data-action="setOil" data-off="-60">清淡少油<small>-60 kcal</small></button>
-                <button class="ql-oil-chip ${d.oilOffset === 0 ? 'active' : ''}" data-action="setOil" data-off="0">正常烹饪<small>基准</small></button>
-                <button class="ql-oil-chip ${d.oilOffset === 110 ? 'active' : ''}" data-action="setOil" data-off="110">偏油外卖<small>+110 kcal</small></button>
-              </div>
-
-              <div style="display:flex;gap:8px;">
-                <button class="fan-btn-ghost" data-action="clearDraftFood" style="padding:12px 16px;">重拍</button>
-                <button class="ql-confirm-btn" data-action="confirmDraftFood" style="flex:1;">记入这一餐 · ${finalCal} kcal</button>
-              </div>
-            </div>
-          `}
-        ` : `
-          <div class="sport-grid-5">
-            ${SPORT_PRESETS.map((sp) => `
-              <button class="sp-tile ${ui.sportPreset === sp.id ? 'active' : ''}" data-action="pickSportPreset" data-id="${sp.id}">
-                ${sp.icon}
-                <span>${sp.name}</span>
-              </button>
-            `).join('')}
-          </div>
-
-          ${ui.sportPreset === 'custom' ? `
-            <input class="input" id="customSportName" value="${esc(ui.customSportName)}" placeholder="输入运动，如跳绳、爬坡快走、HIIT" style="margin-bottom:12px;" />
-          ` : ''}
-
-          ${ui.sportPreset === 'swim' ? `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
-              <div style="display:flex;gap:5px;overflow-x:auto;">
-                ${SWIM_STROKES.map((st) => `
-                  <button class="rec-tab ${ui.swimStroke === st.id ? 'active' : ''}" style="padding:6px 10px;white-space:nowrap;" data-action="swimStroke" data-id="${st.id}">${st.name.slice(0, 2)}</button>
-                `).join('')}
-              </div>
-              <div style="display:flex;gap:4px;flex-shrink:0;">
-                <button class="rec-tab ${ui.swimMode === 'time' ? 'active' : ''}" style="padding:6px 10px;" data-action="swimMode" data-mode="time">分</button>
-                <button class="rec-tab ${ui.swimMode === 'distance' ? 'active' : ''}" style="padding:6px 10px;" data-action="swimMode" data-mode="distance">米</button>
-              </div>
-            </div>
-          ` : ''}
-
-          <div class="dial-card ${ui.sportPreset === 'swim' ? 'swim-theme' : ''}">
-            <div class="dial-num-row">
-              <span id="dialBigVal" class="dial-big">${ui.sportVal}</span>
-              <span class="dial-unit">${isSwimDist ? '米' : '分钟'}</span>
-            </div>
-            <div id="dialKcalBadge" class="dial-kcal-badge">约消耗 +${curKcal} kcal${ui.draftSport ? ` · ${esc(ui.draftSport.tip)}` : ''}</div>
-            <input id="sportRangeSlider" class="tactile-range" type="range" min="${minVal}" max="${maxVal}" step="${stepVal}" value="${ui.sportVal}" />
-            <div class="ruler-ticks">
-              <span>${minVal}</span><span>${Math.round((minVal + maxVal) / 2)}</span><span>${maxVal}</span>
-            </div>
-            <div class="action-pair">
-              <button class="btn btn-soft" data-action="aiEstimateCurrentSport">✨ AI精算</button>
-              <button id="btnConfirmSport" class="btn btn-primary" data-action="confirmCurrentSport">记入 +${curKcal} kcal</button>
-            </div>
-          </div>
-        `}
+        </div>
       </div>
     </div>
   `;
-  bindSheetDragDismiss();
+  bindSheetDragDismiss(true);
+}
+
+function switchQuickLogTab(nextTab) {
+  ui.quickLogTab = nextTab;
+  const track = document.getElementById('qlPaneTrack');
+  if (!track) return mountQuickLogShell();
+  const isSport = nextTab === 'exercise';
+  track.classList.toggle('show-sport', isSport);
+  document.getElementById('qlSegSlider')?.classList.toggle('is-sport', isSport);
+  const titleEl = document.getElementById('qlSheetTitle');
+  if (titleEl) titleEl.textContent = isSport ? '记运动' : '记饮食';
+  document.querySelectorAll('#qlSegWide button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.qlBtn === nextTab);
+  });
+}
+
+function renderQuickLogModal() {
+  const dietPane = document.getElementById('qlDietPane');
+  const sportPane = document.getElementById('qlSportPane');
+  if (!dietPane || !sportPane) return mountQuickLogShell();
+  dietPane.innerHTML = buildQuickDietInner();
+  sportPane.innerHTML = buildQuickSportInner();
+  switchQuickLogTab(ui.quickLogTab);
 }
 
 /* ==================== 弹层 D：双人看板 & 全屏击掌庆祝页 ==================== */
@@ -1029,9 +1088,10 @@ function renderPartnerModal(loading = false) {
   const roleCfg = ROLES[getRole()] || ROLES.husband;
   const s = getState();
 
+  const existingOpen = Boolean(document.getElementById('activeSheet')?.classList.contains('is-open'));
   document.getElementById('modalHost').innerHTML = `
-    <div class="sheet-mask" data-action="closeModal">
-      <div class="sheet" id="activeSheet" data-stop="1">
+    <div class="sheet-mask ${existingOpen ? 'is-open' : ''}" data-action="closeModal">
+      <div class="sheet ${existingOpen ? 'is-open' : ''}" id="activeSheet" data-stop="1">
         <div class="sheet-handle"></div>
         <div class="sheet-head">
           <div>
@@ -1235,6 +1295,10 @@ function openRolePickerModal(closable = false) {
       </div>
     </div>
   `;
+  const sheet = document.getElementById('activeSheet');
+  const mask = sheet?.closest('.sheet-mask');
+  if (closable) bindSheetDragDismiss(true);
+  else revealSheetAnimated(sheet, mask, true);
 }
 
 /* ==================== 二级菜单：总消耗明细 / 已摄入明细 / 智能补营养推荐（水平扇形叠放滑卡） ==================== */
@@ -1439,14 +1503,15 @@ function renderFanMenu() {
     ].map(([k, lbl]) => `<button class="fan-tab ${ui.fanFilter === k ? 'active' : ''}" data-action="fanFilter" data-val="${k}">${lbl}</button>`).join('');
 
     cardsHtml = list.length ? list.map((log, i) => {
-      const imgSrc = log.thumb || pickDishPlateImg(log.name, log.mealType);
-      const isPhoto = Boolean(log.thumb);
+      const hasPhoto = Boolean(log.thumb && log.thumb.startsWith('data:image'));
       return `
         <div class="fan-card skin-cream" data-fan-idx="${i}">
-          <img class="fan-cutout-plate" src="${imgSrc}" alt="${esc(log.name)}" />
+          ${hasPhoto
+            ? `<img class="fan-cutout-plate" src="${log.thumb}" alt="${esc(log.name)}" />`
+            : `<div class="fc-mono-badge">${esc((log.mealType || '餐').slice(0, 2))}</div>`}
           <div>
             <div class="fc-top-badges">
-              <span class="fc-badge">${esc(log.mealType || '正餐')} · ${esc(log.time || '')}${isPhoto ? ' · 拍照' : ''}</span>
+              <span class="fc-badge">${esc(log.mealType || '正餐')} · ${esc(log.time || '')}${hasPhoto ? ' · 拍照' : ''}</span>
             </div>
             <div class="fc-title">${esc(log.name)}</div>
             <div class="fc-kcal">${log.cal}<small>kcal</small></div>
@@ -1468,56 +1533,95 @@ function renderFanMenu() {
 
   } else if (ui.fanType === 'macro') {
     const metaMap = {
-      protein: { name: '蛋白质', remain: summary.proteinRemain, tip: '为你精选高蛋白好物', skin: 'skin-sage', tabCls: 'sage', key: 'p' },
-      carb: { name: '碳水', remain: summary.carbRemain, tip: '为你精选优质低 GI 碳水', skin: 'skin-apricot', tabCls: '', key: 'c' },
-      fat: { name: '脂肪', remain: summary.fatRemain, tip: '为你精选优质健康脂肪', skin: 'skin-berry', tabCls: '', key: 'f' }
+      protein: { name: '蛋白质', eaten: summary.protein, goal: summary.proteinGoal, remain: summary.proteinRemain, pct: summary.proteinPct, color: '#4F917D', softBg: '#EDF7F2', tabCls: 'sage', key: 'p' },
+      carb: { name: '碳水', eaten: summary.carb, goal: summary.carbGoal, remain: summary.carbRemain, pct: summary.carbPct, color: '#E89D24', softBg: '#FEF6E4', tabCls: '', key: 'c' },
+      fat: { name: '脂肪', eaten: summary.fat, goal: summary.fatGoal, remain: summary.fatRemain, pct: summary.fatPct, color: '#DF6886', softBg: '#FDF0F3', tabCls: '', key: 'f' }
     };
     const meta = metaMap[ui.fanMacro] || metaMap.protein;
-    const recs = getSmartMacroRecs(ui.fanMacro, summary);
-    itemsCount = recs.length;
-    ui.fanIdx = Math.max(0, Math.min(ui.fanIdx, Math.max(0, itemsCount - 1)));
+    const eatenLogs = [...(s.foodLogs || [])]
+      .filter((x) => (Number(x[meta.key]) || 0) > 0)
+      .sort((a, b) => (Number(b[meta.key]) || 0) - (Number(a[meta.key]) || 0));
+    const recs = getSmartMacroRecs(ui.fanMacro, summary).slice(0, 5);
 
-    eyebrow = meta.tip;
-    bigTitle = `${meta.name}还能吃 ${meta.remain}<small>g</small>`;
-    tabsHtml = [
-      ['protein', '补蛋白'],
-      ['carb', '补碳水'],
-      ['fat', '补脂肪']
-    ].map(([k, lbl]) => `<button class="fan-tab ${ui.fanMacro === k ? `active ${k === 'protein' ? 'sage' : ''}` : ''}" data-action="fanMacro" data-val="${k}">${lbl}</button>`).join('');
-
-    const recSkins = [meta.skin, 'skin-apricot', 'skin-indigo', 'skin-berry', 'skin-sage', 'skin-indigo'];
-    cardsHtml = recs.map((r, i) => {
-      const plate = pickDishPlateImg(r.name, r.mealType);
-      return `
-        <div class="fan-card ${recSkins[i % recSkins.length]}" data-fan-idx="${i}">
-          <img class="fan-cutout-plate" src="${plate}" alt="${esc(r.name)}" />
-          <div>
-            <div class="fc-top-badges">
-              <span class="fc-badge">${meta.name} +${r[meta.key]}g</span>
-              <span class="fc-badge">${r.cal} kcal</span>
-            </div>
-            <div class="fc-title">${esc(r.name)}</div>
-            <div class="fc-macros-row" style="margin-top:8px;">
-              <span class="fc-macro-chip">蛋 ${r.p}g</span>
-              <span class="fc-macro-chip">碳 ${r.c}g</span>
-              <span class="fc-macro-chip">脂 ${r.f}g</span>
-            </div>
-          </div>
-          <button class="fc-cta-btn" data-action="fanAddRec" data-idx="${i}" data-stop="1">+ 记入这一餐</button>
-        </div>
-      `;
+    const tabs = [
+      ['protein', '蛋白质'],
+      ['carb', '碳水'],
+      ['fat', '脂肪']
+    ].map(([k, lbl]) => {
+      const activeStyle = ui.fanMacro === k ? `style="background:${metaMap[k].color};color:#FFFFFF;box-shadow:0 6px 14px rgba(0,0,0,0.14);"` : '';
+      return `<button class="fan-tab ${ui.fanMacro === k ? 'active' : ''}" ${activeStyle} data-action="fanMacro" data-val="${k}">${lbl}</button>`;
     }).join('');
 
-    footerHtml = `<button class="fan-btn-main" style="background:#4F917D;box-shadow:0 10px 22px rgba(79,145,125,0.34);" data-action="openDietStudio">查看全部 32 套参考餐单</button>`;
+    const existingOpen = Boolean(document.getElementById('fanSheet')?.classList.contains('is-open'));
+    document.getElementById('modalHost').innerHTML = `
+      <div id="fanMask" class="fan-mask ${existingOpen ? 'is-open' : ''}" data-action="closeFanMenu">
+        <div id="fanSheet" class="fan-sheet ${existingOpen ? 'is-open' : ''}" data-stop="1">
+          <div id="fanHandle" class="fan-handle-area">
+            <div class="fan-handle-bar"></div>
+          </div>
+          <div class="fan-head" style="padding-bottom:8px;">
+            <div class="fan-eyebrow">今日${meta.name}摄入明细</div>
+            <div class="fan-big-title">${meta.eaten}<small>/ ${meta.goal}g · ${meta.remain > 0 ? `还能吃 ${meta.remain}g` : '已达标 ✓'}</small></div>
+          </div>
+          <div class="macro-prog-wrap">
+            <div class="macro-prog-track">
+              <div class="macro-prog-fill" style="width:${meta.pct}%;background:${meta.color};"></div>
+            </div>
+          </div>
+          <div class="fan-tabs" style="padding-bottom:10px;">${tabs}</div>
+
+          <div class="ml-scroll" id="fanScrollBody">
+            <div class="ml-sec-title">
+              <span>今天吃的东西 (${eatenLogs.length})</span>
+              <span style="font-size:11px;font-weight:700;color:var(--ink-3);">按${meta.name}贡献排序</span>
+            </div>
+            ${eatenLogs.length ? eatenLogs.map((log) => {
+              const hasReal = log.thumb && log.thumb.startsWith('data:image');
+              const val = Number(log[meta.key]) || 0;
+              return `
+                <div class="ml-row">
+                  ${hasReal
+                    ? `<img class="ml-thumb" src="${log.thumb}" alt="" />`
+                    : `<span class="ml-dot-tag" style="background:${meta.softBg};color:${meta.color};">${esc((log.mealType || '餐').slice(0, 2))}</span>`}
+                  <div class="ml-main">
+                    <div class="ml-name">${esc(log.name)}</div>
+                    <div class="ml-meta">${esc(log.time || '')} · ${log.cal} kcal · 蛋${log.p || 0} / 碳${log.c || 0} / 脂${log.f || 0}</div>
+                  </div>
+                  <span class="ml-gram-pill" style="background:${meta.softBg};color:${meta.color};">+${val}g</span>
+                </div>
+              `;
+            }).join('') : `<div class="ml-empty">今天还没有${meta.name}记录，点下面推荐快速补一餐吧</div>`}
+
+            <div class="ml-sec-title" style="margin-top:14px;">
+              <span>推荐餐食</span>
+              <span style="font-size:11px;font-weight:700;color:var(--ink-3);">每天自动换新</span>
+            </div>
+            ${recs.map((r, i) => `
+              <div class="ml-row">
+                <div class="ml-main">
+                  <div class="ml-name">${esc(r.name)}</div>
+                  <div class="ml-meta">${r.cal} kcal · ${meta.name} +${r[meta.key]}g · 蛋${r.p}/碳${r.c}/脂${r.f}</div>
+                </div>
+                <button class="ml-add-btn" style="background:${meta.color};" data-action="fanAddRec" data-idx="${i}" aria-label="添加">+</button>
+              </div>
+            `).join('')}
+            <div style="height:12px;"></div>
+          </div>
+        </div>
+      </div>
+    `;
+    bindFanSheetDismiss(!existingOpen);
+    return;
   }
 
   const dotsHtml = itemsCount > 1
     ? `<div class="fan-dots" id="fanDots">${Array.from({ length: itemsCount }, (_, i) => `<span class="fan-dot ${i === ui.fanIdx ? 'active' : ''}"></span>`).join('')}</div>`
     : '';
 
+  const existingOpen = Boolean(document.getElementById('fanSheet')?.classList.contains('is-open'));
   document.getElementById('modalHost').innerHTML = `
-    <div id="fanMask" class="fan-mask" data-action="closeFanMenu">
-      <div id="fanSheet" class="fan-sheet" data-stop="1">
+    <div id="fanMask" class="fan-mask ${existingOpen ? 'is-open' : ''}" data-action="closeFanMenu">
+      <div id="fanSheet" class="fan-sheet ${existingOpen ? 'is-open' : ''}" data-stop="1">
         <div id="fanHandle" class="fan-handle-area">
           <div class="fan-handle-bar"></div>
         </div>
@@ -1543,7 +1647,7 @@ function renderFanMenu() {
       if (delBtn && list[nextIdx]) delBtn.dataset.id = list[nextIdx].id;
     }
   });
-  bindFanSheetDismiss();
+  bindFanSheetDismiss(!existingOpen);
 }
 
 function bindFanCarousel(total, onSelect) {
@@ -1635,124 +1739,156 @@ function bindFanCarousel(total, onSelect) {
   window.addEventListener('mouseup', onEnd);
 }
 
-function bindFanSheetDismiss() {
-  const sheet = document.getElementById('fanSheet');
-  const mask = document.getElementById('fanMask');
-  const root = document.getElementById('appRoot');
-  if (!sheet) return;
-  let sy = 0, sx = 0, dy = 0, active = false, pulling = false;
+let activeSheetAbort = null;
 
-  function onStart(e) {
-    // 忽略卡片舞台内部的水平拖拽与按钮点击
-    if (e.target.closest('button')) return;
-    if (e.target.closest('#fanStage')) return;
-    const pt = e.touches ? e.touches[0] : e;
-    sy = pt.clientY; sx = pt.clientX; dy = 0; active = true; pulling = false;
+function revealSheetAnimated(sheet, mask, shouldAnimate = true) {
+  if (!sheet) return;
+  if (!shouldAnimate) {
+    sheet.classList.add('is-open');
+    if (mask) mask.classList.add('is-open');
+    return;
   }
-  function onMove(e) {
-    if (!active) return;
-    const pt = e.touches ? e.touches[0] : e;
-    const rawDy = pt.clientY - sy;
-    const rawDx = pt.clientX - sx;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      sheet.classList.add('is-open');
+      if (mask) mask.classList.add('is-open');
+    });
+  });
+}
+
+function attachUnifiedPullDismiss(sheet, mask, { ignoreSelector = 'button, input, select, textarea', scrollEl = null, onClose, animateEnter = true } = {}) {
+  if (!sheet) return;
+  if (activeSheetAbort) activeSheetAbort.abort();
+  const ac = new AbortController();
+  activeSheetAbort = ac;
+  const sig = { signal: ac.signal };
+  const root = document.getElementById('appRoot');
+
+  revealSheetAnimated(sheet, mask, animateEnter);
+
+  let startY = 0, startX = 0, dy = 0, tracking = false, pulling = false, startTime = 0, fromHandle = false;
+
+  function canStartDrag(target) {
+    const inHandle = Boolean(target.closest('.sheet-handle, .fan-handle-area'));
+    if (inHandle) return { ok: true, fromHandle: true };
+    if (ignoreSelector && target.closest(ignoreSelector)) return { ok: false, fromHandle: false };
+    const scroller = scrollEl || sheet;
+    if (scroller && scroller.scrollTop > 2) return { ok: false, fromHandle: false };
+    return { ok: true, fromHandle: false };
+  }
+
+  function onStart(clientX, clientY, target) {
+    const check = canStartDrag(target);
+    if (!check.ok) return;
+    startX = clientX;
+    startY = clientY;
+    dy = 0;
+    tracking = true;
+    pulling = false;
+    fromHandle = check.fromHandle;
+    startTime = performance.now();
+  }
+
+  function onMove(clientX, clientY, e) {
+    if (!tracking) return;
+    const rawDy = clientY - startY;
+    const rawDx = clientX - startX;
     if (!pulling) {
-      if (rawDy > 8 && rawDy > Math.abs(rawDx)) {
+      const thresh = fromHandle ? 3 : 8;
+      if (rawDy > thresh && (fromHandle || rawDy > Math.abs(rawDx))) {
         pulling = true;
-        sheet.style.transition = 'none';
+        sheet.classList.add('is-dragging');
         if (mask) mask.style.transition = 'none';
+      } else if (!fromHandle && Math.abs(rawDx) > 10) {
+        tracking = false;
+        return;
       } else {
         return;
       }
     }
     dy = Math.max(0, rawDy);
-    if (e.cancelable) e.preventDefault();
-    const p = Math.min(1, dy / 300);
-    const sc = 1 - p * 0.08;
-    sheet.style.transform = `translate3d(0, ${dy}px, 0) scale(${sc.toFixed(3)})`;
-    sheet.style.borderRadius = `${34 + p * 10}px ${34 + p * 10}px 0 0`;
-    if (mask) mask.style.background = `rgba(34, 24, 34, ${(0.34 * (1 - p * 0.72)).toFixed(3)})`;
+    if (e?.cancelable) e.preventDefault();
+    const p = Math.min(1, dy / 320);
+    const sc = 1 - p * 0.1;
+    sheet.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`;
+    sheet.style.borderRadius = `${(34 + p * 12).toFixed(1)}px ${(34 + p * 12).toFixed(1)}px 0 0`;
+    if (mask) mask.style.background = `rgba(34, 24, 34, ${(0.34 * (1 - p * 0.78)).toFixed(3)})`;
     if (root) {
       root.style.transition = 'none';
       root.style.transform = `scale(${(0.93 + 0.07 * p).toFixed(3)})`;
       root.style.filter = `brightness(${(0.94 + 0.06 * p).toFixed(3)})`;
     }
   }
+
   function onEnd() {
-    if (!active) return;
-    active = false;
+    if (!tracking) return;
+    tracking = false;
     if (!pulling) return;
-    if (root) { root.style.transition = ''; root.style.transform = ''; root.style.filter = ''; }
-    if (mask) { mask.style.transition = ''; mask.style.background = ''; }
-    if (dy > 95) {
-      closeFanMenu();
+    pulling = false;
+    sheet.classList.remove('is-dragging');
+    const dt = Math.max(1, performance.now() - startTime);
+    const velocity = dy / dt;
+
+    if (dy > 85 || velocity > 0.45) {
+      if (mask) { mask.style.transition = 'opacity 0.22s ease'; mask.style.opacity = '0'; }
+      if (root) { root.style.transition = 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease'; root.style.transform = ''; root.style.filter = ''; }
+      sheet.style.transition = 'transform 0.26s cubic-bezier(0.32, 0, 0.67, 0)';
+      sheet.style.transform = 'translate3d(0, 105%, 0) scale(0.88)';
+      setTimeout(() => { if (onClose) onClose(); }, 220);
     } else {
-      sheet.style.transition = 'transform 0.36s cubic-bezier(0.22, 1.18, 0.36, 1), border-radius 0.32s ease';
+      if (mask) { mask.style.transition = ''; mask.style.background = ''; }
+      if (root) { root.style.transition = ''; root.style.transform = ''; root.style.filter = ''; }
+      sheet.style.transition = 'transform 0.36s cubic-bezier(0.22, 1.18, 0.36, 1), border-radius 0.28s ease';
       sheet.style.transform = 'translate3d(0, 0, 0) scale(1)';
       sheet.style.borderRadius = '';
+      setTimeout(() => { sheet.style.transition = ''; sheet.style.transform = ''; }, 370);
     }
   }
 
-  sheet.addEventListener('touchstart', onStart, { passive: true });
-  sheet.addEventListener('touchmove', onMove, { passive: false });
-  sheet.addEventListener('touchend', onEnd);
-  sheet.addEventListener('touchcancel', onEnd);
-  sheet.addEventListener('mousedown', onStart);
-  window.addEventListener('mousemove', onMove);
-  window.addEventListener('mouseup', onEnd);
+  sheet.addEventListener('touchstart', (e) => { if (e.touches[0]) onStart(e.touches[0].clientX, e.touches[0].clientY, e.target); }, { passive: true, signal: ac.signal });
+  sheet.addEventListener('touchmove', (e) => { if (e.touches[0]) onMove(e.touches[0].clientX, e.touches[0].clientY, e); }, { passive: false, signal: ac.signal });
+  sheet.addEventListener('touchend', onEnd, sig);
+  sheet.addEventListener('touchcancel', onEnd, sig);
+  sheet.addEventListener('mousedown', (e) => onStart(e.clientX, e.clientY, e.target), sig);
+  window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY, e), sig);
+  window.addEventListener('mouseup', onEnd, sig);
+}
+
+function bindFanSheetDismiss(animateEnter = true) {
+  const sheet = document.getElementById('fanSheet');
+  const mask = document.getElementById('fanMask');
+  const scroller = document.getElementById('fanScrollBody') || sheet;
+  attachUnifiedPullDismiss(sheet, mask, {
+    ignoreSelector: 'button, input, #fanStage',
+    scrollEl: scroller,
+    animateEnter,
+    onClose: () => { ui.fanType = null; closeModal(); }
+  });
 }
 
 function closeModal() {
+  if (activeSheetAbort) { activeSheetAbort.abort(); activeSheetAbort = null; }
   clearInterval(demoTimer);
   clearInterval(restTimer);
   ui.restSec = 0;
   document.getElementById('modalHost').innerHTML = '';
   document.getElementById('tabBar').classList.remove('hidden');
-  document.getElementById('appRoot').classList.remove('sheet-open');
+  const root = document.getElementById('appRoot');
+  root.classList.remove('sheet-open');
+  root.style.transform = '';
+  root.style.filter = '';
   render();
 }
 
 /* ==================== 手势绑定 ==================== */
-function bindSheetDragDismiss() {
+function bindSheetDragDismiss(animateEnter = true) {
   const sheet = document.getElementById('activeSheet');
   const mask = sheet?.closest('.sheet-mask');
-  const root = document.getElementById('appRoot');
-  if (!sheet) return;
-  let startY = 0, dy = 0, tracking = false;
-  sheet.addEventListener('touchstart', (e) => {
-    if (sheet.scrollTop <= 2 && e.touches[0] && !e.target.closest('input[type="range"]')) {
-      startY = e.touches[0].clientY; dy = 0; tracking = true;
-    }
-  }, { passive: true });
-  sheet.addEventListener('touchmove', (e) => {
-    if (!tracking || !e.touches[0]) return;
-    dy = e.touches[0].clientY - startY;
-    if (dy > 8) {
-      const p = Math.min(1, dy / 300);
-      sheet.style.transition = 'none';
-      sheet.style.transform = `translate3d(0, ${dy}px, 0) scale(${(1 - p * 0.08).toFixed(3)})`;
-      sheet.style.borderRadius = `${34 + p * 10}px ${34 + p * 10}px 0 0`;
-      if (mask) mask.style.background = `rgba(34, 24, 34, ${(0.34 * (1 - p * 0.72)).toFixed(3)})`;
-      if (root) {
-        root.style.transition = 'none';
-        root.style.transform = `scale(${(0.93 + 0.07 * p).toFixed(3)})`;
-        root.style.filter = `brightness(${(0.94 + 0.06 * p).toFixed(3)})`;
-      }
-      if (e.cancelable) e.preventDefault();
-    }
-  }, { passive: false });
-  sheet.addEventListener('touchend', () => {
-    if (!tracking) return;
-    tracking = false;
-    if (root) { root.style.transition = ''; root.style.transform = ''; root.style.filter = ''; }
-    if (mask) { mask.style.background = ''; }
-    sheet.style.transition = 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.28s ease';
-    if (dy > 105) {
-      if (mask) mask.classList.add('closing');
-      sheet.style.transform = 'translate3d(0, 100%, 0) scale(0.9)';
-      setTimeout(closeModal, 210);
-    } else {
-      sheet.style.transform = 'translate3d(0, 0, 0) scale(1)';
-      sheet.style.borderRadius = '';
-    }
+  attachUnifiedPullDismiss(sheet, mask, {
+    ignoreSelector: 'button, input, select, textarea, .tactile-range, .swipe-item',
+    scrollEl: sheet,
+    animateEnter,
+    onClose: closeModal
   });
 }
 
@@ -1896,7 +2032,7 @@ document.addEventListener('click', async (e) => {
   if (act === 'sendQuickNote') { setMyNote(target.dataset.msg); showToast('已发送给 TA'); return renderPartnerModal(false); }
   if (act === 'sendCustomNote') { setMyNote(document.getElementById('customNoteInput')?.value?.trim() || ''); showToast('已发送给 TA'); return renderPartnerModal(false); }
 
-  if (act === 'qlTab') { ui.quickLogTab = target.dataset.tab; return renderQuickLogModal(); }
+  if (act === 'qlTab') { return switchQuickLogTab(target.dataset.tab); }
   if (act === 'setMealType') { ui.mealType = target.dataset.meal; return renderQuickLogModal(); }
 
   if (act === 'estimateFoodText') {
@@ -1905,7 +2041,7 @@ document.addEventListener('click', async (e) => {
     showToast('AI 估算中...');
     const res = await estimateFoodText(q);
     ui.justLanded = true;
-    ui.draftFood = { ...res, thumb: '', cutoutUrl: pickDishPlateImg(res.name, ''), cutoutMode: 'plate', oilOffset: 0, statusMsg: 'AI 已估算 · 可微调' };
+    ui.draftFood = { ...res, thumb: '', cutoutUrl: '', cutoutMode: '', oilOffset: 0, statusMsg: 'AI 已估算 · 可微调' };
     return renderQuickLogModal();
   }
 
